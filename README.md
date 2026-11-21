@@ -7,6 +7,8 @@
 
 Pick and pull the best local large language model (LLM) or vision-language model (VLM) for the hardware in the current machine.
 
+Drop a [⭐️](https://github.com/warith-harchaoui/best-engine-ai-helper) on GitHub if my help deserves it.
+
 [![Best Engine AI Helper glove logo](https://raw.githubusercontent.com/warith-harchaoui/best-engine-ai-helper/main/assets/logo.png)](https://deraison.ai/ai-helpers)
 
 The tool detects available memory (Apple Silicon unified pool, NVIDIA VRAM, or system RAM), consults a bundled model catalogue, and selects the highest-scoring model that fits within a configurable safety headroom.

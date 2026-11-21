@@ -9,6 +9,8 @@ Choisit et télécharge le meilleur modèle de langage (LLM, *large language mod
 de vision-langage (VLM, *vision-language model*) local adapté au matériel de la machine
 courante.
 
+Laissez une [⭐️](https://github.com/warith-harchaoui/best-engine-ai-helper) sur GitHub si mon aide le mérite.
+
 L'outil détecte la mémoire disponible (mémoire unifiée Apple Silicon, mémoire vidéo NVIDIA ou RAM système), consulte un catalogue de modèles intégré, puis sélectionne le modèle au meilleur score qui tient dans une marge de sécurité configurable.
 
 Après la sélection, il télécharge le modèle via Ollama puis le soumet à **deux contrôles** avant de lui faire confiance :

@@ -159,6 +159,7 @@ def _fmt_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
 
 
 @click.group(
+    epilog="⭐️ on GitHub: https://github.com/warith-harchaoui/best-engine-ai-helper",
     context_settings={"help_option_names": ["-h", "--help"], "max_content_width": 100},
 )
 # `__version__` is passed explicitly rather than read from the installed
