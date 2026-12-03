@@ -12,8 +12,8 @@ Un outil optimisé pour un autre travail n'est pas critiqué ici ; la note refl�
 l'adéquation à *cette* niche. Plusieurs des entrées ci-dessous sont excellentes dans la
 leur.
 
-Relevé à nouveau le 2026-10-29, ce qui a ajouté trois entrées puis déplacé la conclusion.
-Neuf critères, douze outils. Les deux colonnes que ce projet perd sont écrites plutôt
+Relevé à nouveau le 2026-10-29, ce qui a ajouté trois entrées puis déplacé la conclusion ;
+une entrée ajoutée le 2026-12-03. Neuf critères, treize outils. Les deux colonnes que ce projet perd sont écrites plutôt
 qu'enterrées — voir [les colonnes que ce projet perd](#les-colonnes-que-ce-projet-perd).
 
 ## En un coup d'œil
@@ -33,6 +33,7 @@ qu'enterrées — voir [les colonnes que ce projet perd](#les-colonnes-que-ce-pr
 | LM Studio | ⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐⭐⭐ |
 | Calculateurs VRAM en ligne | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐ |
 | Calculateurs de seuil de rentabilité | ⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐⭐ | ⭐⭐ | ⭐ | ⭐ |
+| low-budget-high-performance | ⭐ | ⭐⭐ | ⭐⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐⭐⭐⭐ |
 <!-- TABLE:END -->
 
 ## Trois aptitudes, puis la seule région à occupant unique
@@ -62,15 +63,17 @@ Représentation 2D du tableau ci-dessus, par ACP (voir [`standpoint`](https://gi
 À lire comme une forme, pas comme un classement. La figure affiche **Horizontal — Richesse
 ↔ Efficacité** puis **Vertical — Simplicité ↔ Maîtrise**, puis ces noms de pôles sont
 écrits par le modèle qui a dessiné la carte — les contributions dessous sont la part qui ne
-change pas d'une exécution à l'autre, donc lisez celles-là. L'horizontal se construit
-presque entièrement sur la tenue en mémoire locale (0,50), la vitesse de décodage mesurée
-(0,50) puis la détection du matériel (0,49) : *à droite* signifie **connaît la machine
-devant soi**. Le vertical se construit sur le routage selon les clés présentes (0,51), les
-modèles payants dans la même décision (0,50), la qualité éprouvée (0,45) puis l'API
-programmatique (0,43) : *en haut* signifie **décide à travers les deux mondes, puis
-vérifie la réponse**. Les deux portent 70 % de la variance à elles deux, donc près d'un
-tiers du tableau n'est pas sur cette image — moins que les 75 % que portait la version à
-neuf outils, ce qui est l'effet d'ajouter trois outils qui se contredisent entre eux.
+change pas d'une exécution à l'autre, donc lisez celles-là. La carte du 2026-12-03 garde
+les noms du relevé du 2026-10-29, parce que le modèle local était occupé, alors que les
+contributions gardaient leurs signes puis leurs critères dominants. L'horizontal se
+construit presque entièrement sur la tenue en mémoire locale (0,51), la vitesse de
+décodage mesurée (0,51) puis la détection du matériel (0,50) : *à droite* signifie
+**connaît la machine devant soi**. Le vertical se construit sur le routage selon les clés
+présentes (0,54), les modèles payants dans la même décision (0,51), la qualité éprouvée
+(0,45) puis l'API programmatique (0,44) : *en haut* signifie **décide à travers les deux
+mondes, puis vérifie la réponse**. Les deux portent 67 % de la variance à elles deux, donc
+un tiers du tableau n'est pas sur cette image. Chaque outil ajouté qui contredit les
+autres abaisse cette part, de 75 % avec neuf outils à 70 % avec douze.
 <!-- FIGURE:END -->
 
 ## Ce que la carte montre vraiment
@@ -90,21 +93,24 @@ aucun moyen de vous dire lequel tient.
 ligne. Ils répondent à *« ce modèle tiendra-t-il, puis comment le démarrer ? »*, sur le
 matériel qu'on leur donne. Excellents aussi, puis parfaitement ignorants de l'existence
 d'une API payante.
+`low-budget-high-performance` atterrit à côté d'Ollama, en (-0,94 ; -0,61) : sa tenue en
+mémoire se calcule pour huit cartes louées chez Google Cloud, jamais pour la machine
+devant vous.
 
 **En haut à droite — puis ce n'est plus un coin vide où ce projet se trouve seul.**
-`best-engine-ai-helper` atterrit en (2,68 ; 1,93) puis les deux chiffres sont des égalités
-plutôt que des victoires. `llmfit` siège **exactement à la même abscisse**, 2,68 : sur
+`best-engine-ai-helper` atterrit en (2,72 ; 2,09) puis les deux chiffres sont des égalités
+plutôt que des victoires. `llmfit` atterrit **exactement à la même abscisse**, 2,72 : sur
 « connaît la machine devant soi » les deux sont indiscernables, ce qui est la bonne
 lecture — tous deux détectent le matériel puis *mesurent* la vitesse de décodage au lieu
-de l'estimer. La passerelle IA ngrok siège **exactement à la même ordonnée**, 1,93 : sur
-« décide à travers les deux mondes » les deux sont indiscernables aussi, parce qu'une
-passerelle qui mélange fournisseurs hébergés puis points d'accès auto-hébergés sous une
-même politique, avec repli à travers modèles, fournisseurs puis clés, fait précisément
-cela.
+de l'estimer. LiteLLM atterrit **exactement à la même ordonnée**, 2,09, la passerelle IA
+ngrok juste dessous à 2,05. Sur « décide à travers les deux mondes » les trois sont
+proches, parce qu'un relais qui mélange fournisseurs hébergés puis points d'accès
+auto-hébergés sous une même politique, avec repli à travers modèles, fournisseurs puis
+clés, fait précisément cela.
 
 L'affirmation honnête est donc plus étroite que « seul dans le coin », puis plus nette :
 **ce projet n'est le meilleur sur aucun des deux axes puis il est la seule entrée qui ne
-soit près du bas d'aucun.** `llmfit` est à -0,03 à la verticale ; ngrok est à -2,34 à
+soit près du bas d'aucun.** `llmfit` est à -0,09 à la verticale ; LiteLLM est à -2,53 à
 l'horizontale. Couvrir les deux est tout le produit, puis la carte le dit maintenant par
 l'arithmétique au lieu de le dire par une absence.
 
@@ -235,6 +241,15 @@ Autant le dire clairement, rien de tout cela n'a été inventé ici.
   devrait prendre le marché, quel modèle diffuser, puis ce que le meilleur modèle coûtera
   en secondes par jeton face à celui qui tient déjà. Le moteur est importé, pas recopié —
   l'arithmétique puis la décision sont natives.
+- **low-budget-high-performance : un mélange d'experts décode à la vitesse de ce qu'il
+  route.** Ses tableaux montrent un modèle 35B-A3B qui décode trois à quatre fois plus vite
+  qu'un modèle dense de même taille de fichier sur la même carte. L'estimation de ce projet
+  lisait chaque octet résident à chaque jeton, donc elle classait ces modèles aussi lents
+  que des denses. `score.decode_read_fraction` lit désormais la part active plus un
+  plancher fixe, puis ses mesures publiées sont l'épreuve que l'estimation doit passer
+  (`tests/test_moe_throughput.py`). Les mêmes tableaux classent les recettes sur une
+  frontière de Pareto entre qualité, vitesse puis coût ; une recommandation locale porte
+  désormais sa propre `frontier` sur le score, la vitesse puis la mémoire.
 
 ## Notice par outil
 
@@ -366,6 +381,19 @@ puis les seules sans catalogue, sans détection du matériel ni moyen d'être ap
 du code. La soudure faible est le volume : une devinette faite avant que la charge
 n'existe, dont tout l'aval hérite. C'est cette observation qui a donné `activity --what-if`.
 
+### low-budget-high-performance
+
+Nouveau le 2026-12-03. Un catalogue de 141 recettes de service mesurées pour des modèles
+à poids ouverts (langage, image, vidéo, voix) sur huit paliers de cartes graphiques louées
+chez Google Cloud, classées par l'indice d'intelligence d'Artificial Analysis, puis en
+dollars par million de jetons produits. Chaque recette livre sa commande de lancement, la
+version de son moteur puis le JSON brut de son banc d'essai ; un serveur MCP distant
+répond à `recommend_model` puis à `get_recipe`. Son métier est une base de référence bon
+marché pour un agent de recherche sur une carte louée, donc il ne détecte rien, puis la
+machine qu'il dimensionne est l'un de ses huit paliers, jamais la vôtre. La provenance est
+la colonne qu'il gagne sans partage. Ce que ce projet lui a repris est écrit sous [Idées
+reprises du terrain](#idées-reprises-du-terrain).
+
 ## Quand choisir quoi
 
 La réponse honnête est souvent un autre outil de cette carte.
@@ -474,6 +502,11 @@ puis la disponibilité générale de ngrok — parce que ce sont des faits du ty
   2026-10-29, plus la littérature de billets de 2026 qui les entoure. La fourchette « 5 à
   20 millions de jetons par mois » est celle que ces pages citent, pas une mesure
   indépendante, puis elle dépend entièrement des deux modèles comparés.
+- **low-budget-high-performance** —
+  [github.com/hanxiao/low-budget-high-performance](https://github.com/hanxiao/low-budget-high-performance),
+  lu le 2026-12-03 (README, `notes.md`, `catalog.json`, le serveur MCP). Les vitesses de
+  décodage citées dans `tests/test_moe_throughput.py` sont ses mesures du 2026-12-01, pas
+  celles de ce projet.
 
 La fourchette de **60 à 85 %** d'économies de routage citée sous [Idées reprises du
 terrain](#idées-reprises-du-terrain) est un intervalle de chiffres publiés par les
@@ -511,3 +544,5 @@ D'où viennent les chiffres propres à ce projet :
 - **`LiteLLM` — budgets puis limites de débit dans le routeur lui-même** — Choisir un modèle puis gouverner sa dépense sont d'ordinaire deux bibliothèques. Pour le catalogue payant que cet assistant porte désormais, un budget par clé est la moitié manquante d'une recommandation consciente des prix.
 
 - **`OpenRouter` — publier le prix avec la latence derrière chaque choix** — Il montre le coût puis la vitesse par modèle au moment de choisir. Cet assistant croise déjà une table de prix avec un classement de qualité ; afficher les deux nombres sur la recommandation rend le choix vérifiable plutôt qu'asséné.
+
+- **`low-budget-high-performance` — un cache KV quantifié achète du contexte sur une petite carte** — Ses recettes à 16 Go servent de 200 000 à 450 000 jetons de contexte en stockant clés puis valeurs sur 4 bits. Ollama expose le même levier (`OLLAMA_KV_CACHE_TYPE`) ; cet assistant dimensionne le contexte sans lui.

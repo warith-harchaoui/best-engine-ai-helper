@@ -38,6 +38,11 @@ All notable changes to best-engine-ai-helper are documented here.
   and a program importing the library now controls these records with the
   standard `logging` API. `CODING.md` states the rule, with modern typing
   syntax alongside it.
+- **`LANDSCAPE.md` / `PAYSAGE.md`: a thirteenth entry,
+  hanxiao/low-budget-high-performance**, read 2026-12-03, with its ratings, its
+  write-up, the idea taken from it and the one left for later (a quantised KV
+  cache). The PCA map is recomputed: this project moves to (2.72, 2.09),
+  `llmfit` still ties it horizontally, LiteLLM now ties it vertically.
 
 ## [1.12.1] - 2026-11-19
 

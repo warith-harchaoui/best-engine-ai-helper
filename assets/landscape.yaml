@@ -1,11 +1,11 @@
 meta:
   reference: best-engine-ai-helper
-  rotation_deg: 24.482
+  rotation_deg: 25.428
   explained_variance_ratio:
-  - 0.4077
-  - 0.2931
-  cumulative_variance: 0.7008
-  n_approaches: 12
+  - 0.3857
+  - 0.2829
+  cumulative_variance: 0.6686
+  n_approaches: 13
   attributes:
   - Hardware detection
   - Local fit
@@ -24,36 +24,36 @@ axes:
     pole_left: Valuable
     pole_right: Resourceful
     loadings:
-      Hardware detection: 0.4929
-      Local fit: 0.504
-      Measures speed on this machine: 0.4982
-      Paid models in the same decision: -0.2876
-      Routes on keys present: -0.0006
-      Scores carry provenance: 0.3038
-      Catalog breadth: 0.1943
-      Verifies quality before you depend on it: 0.1882
-      Programmatic API: 0.0811
+      Hardware detection: 0.4962
+      Local fit: 0.5137
+      Measures speed on this machine: 0.512
+      Paid models in the same decision: -0.2824
+      Routes on keys present: -0.0014
+      Scores carry provenance: 0.2601
+      Catalog breadth: 0.1991
+      Verifies quality before you depend on it: 0.1823
+      Programmatic API: 0.0867
   axis_2:
     name: Adaptable ↔ Connected
     pole_bottom: Adaptable
     pole_top: Connected
     loadings:
-      Hardware detection: 0.0381
-      Local fit: -0.1935
-      Measures speed on this machine: 0.048
-      Paid models in the same decision: 0.5025
-      Routes on keys present: 0.5136
-      Scores carry provenance: 0.2272
-      Catalog breadth: 0.0558
-      Verifies quality before you depend on it: 0.4522
-      Programmatic API: 0.4282
+      Hardware detection: 0.0741
+      Local fit: -0.1754
+      Measures speed on this machine: 0.0573
+      Paid models in the same decision: 0.5059
+      Routes on keys present: 0.5353
+      Scores carry provenance: 0.0935
+      Catalog breadth: 0.1181
+      Verifies quality before you depend on it: 0.4464
+      Programmatic API: 0.4428
 approaches:
 - name: best-engine-ai-helper
   coordinates:
-    axis_1: 2.6835
-    axis_2: 1.9296
+    axis_1: 2.7222
+    axis_2: 2.0888
   role: best
-  color: '#FF3B30'
+  color: '#FF383C'
   attributes:
     Hardware detection: 5.0
     Local fit: 5.0
@@ -67,10 +67,10 @@ approaches:
   imputed_attributes: []
 - name: llmfit
   coordinates:
-    axis_1: 2.6835
-    axis_2: -0.0326
+    axis_1: 2.7222
+    axis_2: -0.0948
   role: right
-  color: '#007AFF'
+  color: '#0088FF'
   attributes:
     Hardware detection: 5.0
     Local fit: 5.0
@@ -84,10 +84,10 @@ approaches:
   imputed_attributes: []
 - name: AMD Lemonade
   coordinates:
-    axis_1: 0.158
-    axis_2: 0.653
+    axis_1: 0.3025
+    axis_2: 0.8787
   role: competitor
-  color: '#98CD7A'
+  color: '#5AC491'
   attributes:
     Hardware detection: 5.0
     Local fit: 4.0
@@ -101,10 +101,10 @@ approaches:
   imputed_attributes: []
 - name: ngrok AI Gateway
   coordinates:
-    axis_1: -2.3445
-    axis_2: 1.9296
-  role: top
-  color: '#AF52DE'
+    axis_1: -2.2757
+    axis_2: 2.0549
+  role: competitor
+  color: '#26CCD3'
   attributes:
     Hardware detection: 1.0
     Local fit: 1.0
@@ -118,10 +118,10 @@ approaches:
   imputed_attributes: []
 - name: RouteLLM
   coordinates:
-    axis_1: -2.2021
-    axis_2: 1.8127
+    axis_1: -2.297
+    axis_2: 1.5564
   role: competitor
-  color: '#00B09A'
+  color: '#3696D2'
   attributes:
     Hardware detection: 1.0
     Local fit: 1.0
@@ -135,10 +135,10 @@ approaches:
   imputed_attributes: []
 - name: LiteLLM
   coordinates:
-    axis_1: -2.5919
-    axis_2: 1.8856
-  role: competitor
-  color: '#009EC8'
+    axis_1: -2.5291
+    axis_2: 2.0888
+  role: top
+  color: '#CB30E0'
   attributes:
     Hardware detection: 1.0
     Local fit: 1.0
@@ -152,10 +152,10 @@ approaches:
   imputed_attributes: []
 - name: OpenRouter
   coordinates:
-    axis_1: -2.408
-    axis_2: 0.6371
+    axis_1: -2.4109
+    axis_2: 0.634
   role: competitor
-  color: '#D099E9'
+  color: '#C78AD5'
   attributes:
     Hardware detection: 1.0
     Local fit: 1.0
@@ -169,10 +169,10 @@ approaches:
   imputed_attributes: []
 - name: Not Diamond
   coordinates:
-    axis_1: -2.4759
-    axis_2: 1.66
+    axis_1: -2.5012
+    axis_2: 1.5548
   role: competitor
-  color: '#8AA4F8'
+  color: '#8E93E9'
   attributes:
     Hardware detection: 1.0
     Local fit: 1.0
@@ -186,10 +186,10 @@ approaches:
   imputed_attributes: []
 - name: Ollama
   coordinates:
-    axis_1: -0.5804
-    axis_2: -0.9027
+    axis_1: -0.47
+    axis_2: -0.7809
   role: competitor
-  color: '#C36B42'
+  color: '#AD7C0E'
   attributes:
     Hardware detection: 2.0
     Local fit: 3.0
@@ -203,10 +203,10 @@ approaches:
   imputed_attributes: []
 - name: LM Studio
   coordinates:
-    axis_1: -0.0328
-    axis_2: -1.3156
+    axis_1: 0.0955
+    axis_2: -1.1877
   role: competitor
-  color: '#BE9C34'
+  color: '#8CA03F'
   attributes:
     Hardware detection: 3.0
     Local fit: 4.0
@@ -220,10 +220,10 @@ approaches:
   imputed_attributes: []
 - name: Browser VRAM calculators
   coordinates:
-    axis_1: -1.367
-    axis_2: -1.9296
+    axis_1: -1.3838
+    axis_2: -2.0888
   role: competitor
-  color: '#FFA1C1'
+  color: '#FF9F7E'
   attributes:
     Hardware detection: 1.0
     Local fit: 4.0
@@ -237,10 +237,10 @@ approaches:
   imputed_attributes: []
 - name: Break-even calculators
   coordinates:
-    axis_1: -2.6835
-    axis_2: -0.8804
+    axis_1: -2.7222
+    axis_2: -1.1336
   role: worst
-  color: '#A52A2A'
+  color: '#AC7F5E'
   attributes:
     Hardware detection: 1.0
     Local fit: 2.0
@@ -251,4 +251,21 @@ approaches:
     Catalog breadth: 2.0
     Verifies quality before you depend on it: 1.0
     Programmatic API: 1.0
+  imputed_attributes: []
+- name: low-budget-high-performance
+  coordinates:
+    axis_1: -0.9419
+    axis_2: -0.6115
+  role: competitor
+  color: '#FFA1C1'
+  attributes:
+    Hardware detection: 1.0
+    Local fit: 2.0
+    Measures speed on this machine: 2.0
+    Paid models in the same decision: 1.0
+    Routes on keys present: 1.0
+    Scores carry provenance: 5.0
+    Catalog breadth: 3.0
+    Verifies quality before you depend on it: 1.0
+    Programmatic API: 4.0
   imputed_attributes: []

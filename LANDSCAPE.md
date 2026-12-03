@@ -10,8 +10,8 @@ you actually have and the API keys you actually hold, and prove the choice works
 A tool optimised for a different job is not being criticised; the score reflects fit to
 *this* niche. Several of the entries below are excellent at theirs.
 
-Re-surveyed 2026-10-29, which added three entries and moved the conclusion. Nine
-criteria, twelve tools. Two cells this project loses are written up rather than buried —
+Re-surveyed 2026-10-29, which added three entries and moved the conclusion; one entry
+added 2026-12-03. Nine criteria, thirteen tools. Two cells this project loses are written up rather than buried —
 see [the columns this project loses](#the-columns-this-project-loses).
 
 ## At a glance
@@ -31,6 +31,7 @@ see [the columns this project loses](#the-columns-this-project-loses).
 | LM Studio | ⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐⭐⭐ |
 | Browser VRAM calculators | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐ |
 | Break-even calculators | ⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐⭐ | ⭐⭐ | ⭐ | ⭐ |
+| low-budget-high-performance | ⭐ | ⭐⭐ | ⭐⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐⭐⭐⭐ |
 <!-- TABLE:END -->
 
 ## Three abilities, and the one region with a single occupant
@@ -59,14 +60,15 @@ other two two-way overlaps are empty. So is everything else in the middle.
 Read it as a shape, not a scoreboard. The figure prints **Horizontal — Valuable ↔
 Resourceful** and **Vertical — Adaptable ↔ Connected**, and those pole names are written by
 the model that drew the map — the loadings under them are the part that does not change
-between runs, so read those. Horizontal is built almost entirely from local fit (0.50),
-measured decode speed (0.50) and hardware detection (0.49): *right* means **knows the
-machine in front of it**. Vertical is built from routing on keys present (0.51), paid
-models in the same decision (0.50), verified quality (0.45) and the programmatic API
-(0.43): *up* means **decides across both worlds, then checks the answer**. The two carry
-70% of the variance between them, so nearly a third of the table is not on this picture —
-less than the 75% the nine-tool version carried, which is what adding three tools that
-disagree with each other does to a plane.
+between runs, so read those. The 2026-12-03 map keeps the names of the 2026-10-29 run,
+because the local model was busy and the loadings kept their signs and their leaders.
+Horizontal is built almost entirely from local fit (0.51), measured decode speed (0.51)
+and hardware detection (0.50): *right* means **knows the machine in front of it**.
+Vertical is built from routing on keys present (0.54), paid models in the same decision
+(0.51), verified quality (0.45) and the programmatic API (0.44): *up* means **decides
+across both worlds, then checks the answer**. The two carry 67% of the variance between
+them, so a third of the table is not on this picture. Each added tool that disagrees
+with the others lowers that share: 75% with nine tools, 70% with twelve.
 <!-- FIGURE:END -->
 
 ## What the map actually shows
@@ -84,20 +86,22 @@ already chose and has no way to tell you which one fits.
 **Bottom — fit, blind to the bill.** Ollama, LM Studio, the browser VRAM calculators.
 They answer *"will this model fit, and how do I start it?"*, on whatever hardware you put
 them on. Also excellent, and entirely unaware that a paid API exists.
+`low-budget-high-performance` lands beside Ollama, at (-0.94, -0.61): its fit is computed
+for eight rented Google Cloud cards rather than for the machine in front of you.
 
 **Top-right — and it is no longer an empty corner this project happens to stand in.**
-`best-engine-ai-helper` lands at (2.68, 1.93), and the two numbers are both ties rather
-than wins. `llmfit` sits at **exactly the same horizontal coordinate**, 2.68: on "knows
+`best-engine-ai-helper` lands at (2.72, 2.09), and the two numbers are both ties rather
+than wins. `llmfit` lands at **exactly the same horizontal coordinate**, 2.72: on "knows
 the machine in front of it" the two are indistinguishable, which is the correct reading —
-both detect the hardware and both *measure* decode speed rather than estimating it. The
-ngrok AI gateway sits at **exactly the same vertical coordinate**, 1.93: on "decides
-across both worlds" the two are indistinguishable too, because a gateway that mixes
-hosted providers and self-hosted endpoints under one policy, with failover across models,
-providers and keys, is doing that.
+both detect the hardware and both *measure* decode speed rather than estimating it.
+LiteLLM lands at **exactly the same vertical coordinate**, 2.09, with the ngrok AI gateway
+just under it at 2.05. On "decides across both worlds" all three are close, because a
+proxy that mixes hosted providers and self-hosted endpoints under one policy, with
+failover across models, providers and keys, is doing that.
 
 So the honest claim is narrower than "alone in the corner", and sharper: **this project is
 best on neither axis, and it is the only entry that is not near the bottom of one.**
-`llmfit` is at -0.03 vertically; ngrok is at -2.34 horizontally. Covering both is the
+`llmfit` is at -0.09 vertically; LiteLLM is at -2.53 horizontally. Covering both is the
 whole product, and the map now says so by arithmetic instead of by absence.
 
 ### The columns this project loses
@@ -216,6 +220,15 @@ Worth saying plainly, since none of this was invented here.
   machine should take the trade, which model it should stream, and what the better model
   will cost in seconds per token versus the one that already fits. The runtime is
   imported, not copied — the arithmetic and the decision are native.
+- **low-budget-high-performance: a mixture of experts decodes at the speed of what it
+  routes to.** Its tables show a 35B-A3B model decoding three to four times faster than a
+  dense model of the same file size on the same card. This project's estimate read every
+  resident byte per token, so it ranked those models as slow as dense ones.
+  `score.decode_read_fraction` now reads the active share plus a fixed floor, and its
+  published measurements are the test the estimate must pass
+  (`tests/test_moe_throughput.py`). The same tables rank recipes on a Pareto frontier of
+  quality, speed and cost; a local recommendation now carries its own `frontier` on
+  score, speed and memory.
 
 ## Per-tool write-up
 
@@ -335,6 +348,18 @@ hardware detection and no way to be called from code. The weak joint is the volu
 a guess made before the workload exists, and everything downstream inherits it. That
 observation is what `activity --what-if` is for.
 
+### low-budget-high-performance
+
+New on 2026-12-03. A catalogue of 141 measured serving recipes for open-weight models
+(language, image, video, speech) across eight rented Google Cloud GPU tiers, ranked by
+the Artificial Analysis Intelligence Index, then by dollars per million output tokens.
+Every recipe ships its launch command, its engine build and the raw JSON of its
+benchmark, and a remote MCP server answers `recommend_model` and `get_recipe`. Its job is
+a cheap baseline for a research agent on a rented card, so it detects nothing, and the
+machine it sizes against is one of its eight tiers, never yours. Provenance is the
+column it wins outright. What this project took from it is written under [Ideas taken
+from the field](#ideas-taken-from-the-field).
+
 ## When to pick what
 
 The honest answer is often another entry on this map.
@@ -434,6 +459,11 @@ both are "this did not exist at the last survey" facts and a date is the claim.
   2026 blog literature. The "5 to 20 million tokens a month" band is the range those pages
   quote, not an independent measurement, and it depends entirely on which two models are
   being compared.
+- **low-budget-high-performance** —
+  [github.com/hanxiao/low-budget-high-performance](https://github.com/hanxiao/low-budget-high-performance),
+  read 2026-12-03 (README, `notes.md`, `catalog.json`, the MCP worker). The decode rates
+  quoted in `tests/test_moe_throughput.py` are its measurements of 2026-12-01, not this
+  project's.
 
 The **60-85%** routing-savings band quoted under [Ideas taken from the
 field](#ideas-taken-from-the-field) is a range of vendor-published figures across the
@@ -469,3 +499,5 @@ Researched rather than guessed: what each neighbour does better, and what this l
 - **`LiteLLM` — budgets and rate limits as part of the router** — Picking a model and governing its spend are usually two libraries. For the paid catalogue this helper now carries, a per-key budget is the missing half of a price-aware recommendation.
 
 - **`OpenRouter` — publish the price and latency behind each pick** — It shows cost and speed per model at the moment of choosing. This helper already crosses a price table with a quality board; surfacing both numbers on the recommendation makes the choice auditable rather than asserted.
+
+- **`low-budget-high-performance` — a quantised KV cache buys context on a small card** — Its 16 GB recipes serve 200k to 450k tokens of context by storing keys and values in 4 bits. Ollama exposes the same lever (`OLLAMA_KV_CACHE_TYPE`), and this helper sizes context without it.
