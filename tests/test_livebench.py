@@ -14,6 +14,8 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import datetime as dt
+import json
+from pathlib import Path
 
 import pytest
 import requests
@@ -203,9 +205,114 @@ def test_the_catalog_merge_never_raises_and_says_why(monkeypatch):
     def boom(**_kwargs):
         raise RuntimeError("bundle moved")
 
-    monkeypatch.setattr(livebench, "fetch_livebench_scores", boom)
+    monkeypatch.setattr(livebench, "fetch_scores", boom)
     entries = [{"id": "gemma-4-31b"}]
     out, message, merged = catalog.merge_livebench_axes(entries)
     assert merged is False
     assert out == entries
     assert "bundle moved" in message
+
+
+# ---------------------------------------------------------------------------
+# The deraison.ai mirror: read first, never trusted past the horizon.
+# ---------------------------------------------------------------------------
+
+
+def _published():
+    result = livebench.fetch_livebench_scores(session=_site(), today=TODAY)
+    return livebench.to_published(result, generated_at="2026-12-03")
+
+
+def test_the_mirror_carries_the_credit_cc_by_asks_for():
+    doc = _published()
+    assert doc["attribution"]["url"] == "https://livebench.ai"
+    assert doc["attribution"]["licence"] == "CC BY 4.0"
+
+
+def test_a_published_document_reads_back_to_the_same_scores():
+    doc = _published()
+    back = livebench.from_published(doc, today=TODAY)
+    assert back["scores"] == doc["scores"]
+    assert back["source"] == "livebench-mirror"
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [None, [], {"format": 2}, {"format": 1, "release": "20261106", "scores": {}}],
+)
+def test_a_malformed_mirror_is_ignored(doc):
+    assert livebench.from_published(doc, today=TODAY) is None
+
+
+def _serve(monkeypatch, payload):
+    def fake_download(url, file_path, **_kwargs):
+        if payload is None:
+            raise OSError("404")
+        Path(file_path).write_text(payload, encoding="utf-8")
+        return {"path": file_path}
+
+    monkeypatch.setattr(livebench.osh, "download_file", fake_download)
+
+
+def test_the_mirror_is_read_through_os_helper(monkeypatch):
+    _serve(monkeypatch, json.dumps(_published()))
+    result = livebench.fetch_mirror(today=TODAY)
+    assert result is not None and result["release"] == "20261106"
+
+
+def test_the_site_answers_when_the_mirror_is_missing(monkeypatch):
+    _serve(monkeypatch, None)
+    monkeypatch.setattr(
+        livebench,
+        "fetch_livebench_scores",
+        lambda **_kw: {"source": "livebench", "scores": {}, "stale": True, "note": "site"},
+    )
+    assert livebench.fetch_scores(today=TODAY)["note"] == "site"
+
+
+def test_the_site_answers_when_the_mirror_is_stale(monkeypatch):
+    _serve(monkeypatch, json.dumps(_published()))
+    monkeypatch.setattr(
+        livebench,
+        "fetch_livebench_scores",
+        lambda **_kw: {"source": "livebench", "scores": {}, "stale": True, "note": "site"},
+    )
+    assert livebench.fetch_scores(today=dt.date(2027, 12, 3))["note"] == "site"
+
+
+def test_scores_only_scores_the_cache_and_never_the_seed(monkeypatch, tmp_path):
+    from click.testing import CliRunner
+
+    from best_engine_ai_helper import cli
+
+    cache = tmp_path / "catalog_cache.yaml"
+    cache.write_text("- id: gemma-4-31b\n  benchmarks: {general: null}\n", encoding="utf-8")
+    monkeypatch.setattr(catalog, "_CACHE_PATH", cache)
+    _serve(monkeypatch, json.dumps(_published()))
+    monkeypatch.setattr(livebench, "_dt", _FrozenDate)
+
+    out = CliRunner().invoke(cli.cli, ["catalog", "update", "--livebench", "--scores-only"])
+    assert out.exit_code == 0, out.output
+    rows = catalog.cached_entries(cache)
+    assert [r["id"] for r in rows] == ["gemma-4-31b"]
+    assert rows[0]["benchmarks"]["livebench"] == 43.3
+
+
+def test_scores_only_without_a_score_source_is_refused():
+    from click.testing import CliRunner
+
+    from best_engine_ai_helper import cli
+
+    out = CliRunner().invoke(cli.cli, ["catalog", "update", "--scores-only"])
+    assert out.exit_code == 1
+
+
+class _FrozenDate:
+    """``datetime`` with today pinned to :data:`TODAY`."""
+
+    datetime = dt.datetime
+
+    class date(dt.date):
+        @classmethod
+        def today(cls):
+            return TODAY

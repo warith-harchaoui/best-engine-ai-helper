@@ -27,6 +27,13 @@ this axis rather than carrying last summer's number next to this autumn's.
 **Staleness.** As for Arena, a release older than :data:`MAX_RELEASE_AGE_DAYS`
 is refused with the reason, never merged quietly.
 
+**The mirror.** :func:`fetch_scores` first downloads a monthly copy published at
+:data:`MIRROR_URL` (``scripts/publish_data.py`` builds it), so a fleet of
+installs costs livebench.ai one fetch a month rather than four per install.
+The site is read directly when the mirror is missing, unreadable or older than
+the horizon. LiveBench publishes its results under CC BY 4.0, which permits
+the copy; the mirror carries the credit and the link the licence asks for.
+
 Author
 ------
 Warith Harchaoui <warithmetics@deraison.ai>
@@ -37,12 +44,19 @@ from __future__ import annotations
 import csv
 import datetime as _dt
 import io
+import json
+import logging
 import re
+import tempfile
+from pathlib import Path
 from typing import Any
 
+import os_helper as osh
 import requests
 
 from .arena import match_model
+
+logger = logging.getLogger(__name__)
 
 #: Oldest release still worth merging, the same horizon as Arena's.
 MAX_RELEASE_AGE_DAYS = 120
@@ -50,6 +64,17 @@ MAX_RELEASE_AGE_DAYS = 120
 SITE_URL = "https://livebench.ai/"
 TABLE_URL = "https://livebench.ai/data/{release}/table.csv"
 CATEGORIES_URL = "https://livebench.ai/data/{release}/categories.json"
+
+#: Monthly copy of the newest release, published on deraison.ai.
+MIRROR_URL = "https://deraison.ai/best-engine-ai-helper/data/livebench.json"
+
+#: What CC BY 4.0 asks of whoever republishes the results.
+ATTRIBUTION = {
+    "source": "LiveBench",
+    "url": "https://livebench.ai",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+}
 
 _USER_AGENT = "Mozilla/5.0 (compatible; best-engine-ai-helper/0.3)"
 
@@ -237,6 +262,107 @@ def fetch_livebench_scores(
     }
 
 
+def to_published(result: dict[str, Any], generated_at: str | None = None) -> dict[str, Any]:
+    """
+    Shape a fresh :func:`fetch_livebench_scores` result for the mirror.
+
+    Examples
+    --------
+    >>> doc = to_published({"release": "20261106", "scores": {"livebench": {"m": 60.0}}},
+    ...                    generated_at="2026-12-03")
+    >>> doc["release"], doc["attribution"]["licence"], doc["scores"]["livebench"]["m"]
+    ('20261106', 'CC BY 4.0', 60.0)
+    """
+    return {
+        "format": 1,
+        "release": result.get("release"),
+        "generated_at": generated_at or _dt.date.today().isoformat(),
+        "attribution": dict(ATTRIBUTION),
+        "scores": result.get("scores") or {},
+    }
+
+
+def from_published(
+    doc: Any,
+    max_age_days: int = MAX_RELEASE_AGE_DAYS,
+    today: _dt.date | None = None,
+) -> dict[str, Any] | None:
+    """
+    Read a mirror document back into a :func:`fetch_livebench_scores` result.
+
+    None when the document is malformed, empty or past the horizon, so the
+    caller falls back to the site.
+
+    Examples
+    --------
+    >>> doc = {"format": 1, "release": "20261106", "scores": {"livebench": {"m": 60.0}}}
+    >>> from_published(doc, today=_dt.date(2026, 12, 3))["note"]
+    '1 model(s) from LiveBench release 20261106 (27 days old), via the deraison.ai mirror'
+    >>> from_published(doc, today=_dt.date(2027, 12, 3)) is None
+    True
+    """
+    if not isinstance(doc, dict) or doc.get("format") != 1:
+        return None
+    release = doc.get("release")
+    scores = doc.get("scores")
+    if not isinstance(release, str) or not isinstance(scores, dict) or not scores:
+        return None
+    age = release_age_days(release, today)
+    if age is None or (max_age_days and age > max_age_days):
+        return None
+    count = len(scores.get(OVERALL_AXIS) or {})
+    return {
+        "source": "livebench-mirror",
+        "release": release,
+        "age_days": age,
+        "scores": scores,
+        "stale": False,
+        "note": f"{count} model(s) from LiveBench release {release} ({age} days old), "
+        "via the deraison.ai mirror",
+    }
+
+
+def fetch_mirror(
+    timeout: float = 30.0,
+    max_age_days: int = MAX_RELEASE_AGE_DAYS,
+    today: _dt.date | None = None,
+    url: str = MIRROR_URL,
+) -> dict[str, Any] | None:
+    """
+    Download the mirror with ``osh.download_file`` and read it, or None.
+
+    Never raises: a missing, unreadable or stale mirror returns None.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "livebench.json"
+        try:
+            osh.download_file(url, str(path), progress=False, check_url=False, retries=2)
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:  # the site is the fallback, never a crash
+            logger.debug(f"LiveBench mirror unavailable:\n\t{url}\n\t{exc}")
+            return None
+    return from_published(doc, max_age_days, today)
+
+
+def fetch_scores(
+    timeout: float = 30.0,
+    max_age_days: int = MAX_RELEASE_AGE_DAYS,
+    today: _dt.date | None = None,
+) -> dict[str, Any]:
+    """
+    The mirror first, then livebench.ai itself.
+
+    Returns
+    -------
+    dict
+        A :func:`fetch_livebench_scores` result; ``source`` says which answered.
+    """
+    mirrored = fetch_mirror(timeout, max_age_days, today)
+    if mirrored is not None:
+        return mirrored
+    return fetch_livebench_scores(timeout=timeout, max_age_days=max_age_days, today=today)
+
+
 def match_livebench(catalog_id: str, rows: dict[str, float]) -> str | None:
     """
     Find the LiveBench row for a catalog id, or None.
@@ -257,7 +383,20 @@ def match_livebench(catalog_id: str, rows: dict[str, float]) -> str | None:
     'qwen38-27b'
     >>> match_livebench("qwen3-8b", {"qwen3.8-27b": 70.0}) is None
     True
+    >>> match_livebench("google/gemma-4-31b-it", {"gemma-4-31b": 60.0})
+    'gemma-4-31b'
     """
+    # A Hub repository id (`google/gemma-4-31b-it`): the board names the model
+    # without its organisation, and without the instruction-tuned suffix.
+    if "/" in catalog_id:
+        name = catalog_id.rsplit("/", 1)[1].lower()
+        for suffix in ("-it", "-instruct", "-chat"):
+            if name.endswith(suffix):
+                found = match_livebench(name[: -len(suffix)], rows)
+                if found is not None:
+                    return found
+        return match_livebench(name, rows)
+
     found = match_model(catalog_id, rows)
     if found is not None:
         return found

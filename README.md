@@ -843,7 +843,7 @@ tool like every other endpoint.
 | `storage` | Plan capacity: what fits on disk, and what fits in memory together |
 | `providers` | Which cloud providers are usable right now, and for the others, the variable to set |
 | `catalog show` | Print the merged model catalog |
-| `catalog update` | Refresh the model cache (`--ollama` for pullable tags from the official library, `--arena` to merge LM Arena ratings, `--livebench` to merge LiveBench scores, `--cloud` to reprice the paid catalogue, `--cloud --arena` to also adopt the models both sources know, `--limit N` for a partial refresh) |
+| `catalog update` | Refresh the model cache (`--ollama` for pullable tags from the official library, `--arena` to merge LM Arena ratings, `--livebench` to merge LiveBench scores, `--hub` for Hugging Face Hub models, `--scores-only` to score the cache without a crawl, `--cloud` to reprice the paid catalogue, `--cloud --arena` to also adopt the models both sources know, `--limit N` for a partial refresh) |
 | `hardware show` | Print the known hardware chip table |
 | `hardware update` | Record this machine's chip and memory in the hardware cache |
 | `pull` | Download the best model and run the Ralph gates |
@@ -905,6 +905,10 @@ Past `MAX_SNAPSHOT_AGE_DAYS` the adapter still refuses and names the reason, bec
 Only the newest release is read, and one older than 120 days is refused. A model that release dropped stays unscored on this axis: each release asks new questions, so last summer's number next to this autumn's would compare two different tests. Read 2026-12-03 against release 2026-11-06, that matches 2 of the 20 cached ApXML entries, `gemma-4-31b` and `kimi-k3`. The other eighteen (`qwen3-8b`, `llama-3-70b`, the Qwen3.5 line) are models LiveBench has since retired.
 
 ApXML does show LiveBench, Aider and GPQA figures on its model pages, but serves them through an account token whose terms forbid sharing the access, so this package reads the leaderboard itself instead.
+
+`--hub` widens the catalogue from the [Hugging Face Hub](https://huggingface.co) instead of ApXML: the most-downloaded text and image-text repositories of the main open-weight organisations, with the parameter count the Hub computes from the safetensors headers, and the depth, context length, expert count and licence each repository declares. Every source here permits republication, so both are copied once a month to `https://deraison.ai/best-engine-ai-helper/data/` (`livebench.json`, credited as CC BY 4.0 asks, and `hf-models.json`), and the package downloads that copy through `os_helper.download_file` before it reads the sites themselves. The copy is ignored once older than its horizon (120 days for LiveBench, 62 for the Hub). Read 2026-12-03, the Hub gives 162 models, of which LiveBench scores 9.
+
+`--scores-only` merges the requested scores onto the models already cached, with no directory crawl. `scripts/publish_data.py` builds the two files; it never uploads.
 
 ## Hardware table
 

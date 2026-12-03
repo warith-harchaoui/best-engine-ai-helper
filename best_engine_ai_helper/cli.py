@@ -1275,6 +1275,29 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
     ),
 )
 @click.option(
+    "--hub",
+    "from_hub",
+    is_flag=True,
+    default=False,
+    help=(
+        "Widen the catalog from the Hugging Face Hub instead of ApXML: the "
+        "most-downloaded open-weight repositories of the main organisations, "
+        "with size, depth, context and licence read from each repository. "
+        "Reads the monthly copy on deraison.ai first, the Hub itself when "
+        "that copy is missing or older than two months."
+    ),
+)
+@click.option(
+    "--scores-only",
+    is_flag=True,
+    default=False,
+    help=(
+        "Skip the directory crawl: merge the requested scores (--livebench, "
+        "--arena) onto the models already in the cache. The monthly job uses "
+        "it, so a refresh of the scores costs no request to ApXML."
+    ),
+)
+@click.option(
     "--cloud",
     "from_cloud",
     is_flag=True,
@@ -1293,6 +1316,8 @@ def catalog_update(
     timeout: float,
     arena: bool,
     livebench: bool,
+    scores_only: bool,
+    from_hub: bool,
     from_ollama: bool,
     from_cloud: bool,
 ) -> None:
@@ -1315,23 +1340,41 @@ def catalog_update(
         _refresh_cloud_prices(timeout, with_arena=arena)
         return
 
-    source_name = "the Ollama library" if from_ollama else "ApXML"
-    click.echo(f"Fetching models from {source_name}…", err=True)
-    try:
-        if from_ollama:
-            from .sources import ollama_library
+    source_name = (
+        "the Ollama library" if from_ollama else "the Hugging Face Hub" if from_hub else "ApXML"
+    )
+    if scores_only:
+        if not (arena or livebench):
+            click.echo("--scores-only needs --livebench or --arena.", err=True)
+            sys.exit(1)
+        # Only what the cache already holds: merging onto the bundled seed and
+        # writing it back would freeze today's seed in the cache, shadowing the
+        # next release's corrections.
+        source_name = "the cache"
+        entries = _catalog.cached_entries()
+    else:
+        click.echo(f"Fetching models from {source_name}…", err=True)
+        try:
+            if from_hub:
+                from .sources import hf_hub
 
-            specs = ollama_library.fetch_pullable_models(timeout=timeout, limit=limit)
-            entries = _catalog.normalize_ollama_specs(specs)
-        else:
-            from .sources import apxml
+                entries = hf_hub.fetch_mirror() or hf_hub.fetch_open_weight_models(timeout=timeout)
+                if limit is not None:
+                    entries = entries[:limit]
+            elif from_ollama:
+                from .sources import ollama_library
 
-            specs = apxml.fetch_open_weight_models(timeout=timeout, limit=limit)
-            entries = _catalog.normalize_apxml_specs(specs)
-    except Exception as exc:  # network / parse failures should not traceback
-        logger.error(f"catalog update failed:\n\t{exc}")
-        click.echo(f"catalog update failed: {exc}", err=True)
-        sys.exit(1)
+                specs = ollama_library.fetch_pullable_models(timeout=timeout, limit=limit)
+                entries = _catalog.normalize_ollama_specs(specs)
+            else:
+                from .sources import apxml
+
+                specs = apxml.fetch_open_weight_models(timeout=timeout, limit=limit)
+                entries = _catalog.normalize_apxml_specs(specs)
+        except Exception as exc:  # network / parse failures should not traceback
+            logger.error(f"catalog update failed:\n\t{exc}")
+            click.echo(f"catalog update failed: {exc}", err=True)
+            sys.exit(1)
 
     if not entries:
         click.echo(f"No usable models returned from {source_name}; cache unchanged.", err=True)

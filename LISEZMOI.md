@@ -861,7 +861,7 @@ outil MCP, comme tous les autres points d'entrée.
 | `storage` | Planifie la capacité : ce qui tient sur le disque, puis ce qui tient en mémoire ensemble |
 | `providers` | Quels fournisseurs cloud sont utilisables, puis pour les autres la variable à poser |
 | `catalog show` | Affiche le catalogue de modèles fusionné |
-| `catalog update` | Rafraîchit le cache modèles (`--ollama` pour des tags réellement tirables, `--arena` pour fusionner les notes LM Arena, `--livebench` pour fusionner les scores LiveBench, `--cloud` pour retarifer le catalogue payant, `--cloud --arena` pour adopter en plus les modèles que les deux sources connaissent, `--limit N` pour un rafraîchissement partiel) |
+| `catalog update` | Rafraîchit le cache modèles (`--ollama` pour des tags réellement tirables, `--arena` pour fusionner les notes LM Arena, `--livebench` pour fusionner les scores LiveBench, `--hub` pour les modèles du Hugging Face Hub, `--scores-only` pour noter le cache sans parcours, `--cloud` pour retarifer le catalogue payant, `--cloud --arena` pour adopter en plus les modèles que les deux sources connaissent, `--limit N` pour un rafraîchissement partiel) |
 | `hardware show` | Affiche la table des puces matérielles connues |
 | `hardware update` | Enregistre la puce et la mémoire de cette machine dans le cache matériel |
 | `pull` | Télécharge le meilleur modèle et exécute les contrôles Ralph |
@@ -933,6 +933,10 @@ Passé `MAX_SNAPSHOT_AGE_DAYS`, l'adaptateur refuse toujours puis nomme la raiso
 Seule la version la plus récente est lue, refusée au-delà de 120 jours. Un modèle que cette version a retiré reste sans note sur cet axe, parce que chaque version pose de nouvelles questions ; le chiffre de l'été à côté de celui de l'automne comparerait deux épreuves différentes. Lu le 2026-12-03 contre la version du 2026-11-06, cela apparie 2 des 20 entrées ApXML en cache, `gemma-4-31b` puis `kimi-k3`. Les dix-huit autres (`qwen3-8b`, `llama-3-70b`, la lignée Qwen3.5) sont des modèles que LiveBench a depuis retirés.
 
 ApXML affiche bien des chiffres LiveBench, Aider ou GPQA sur ses pages modèles, mais les sert derrière un jeton de compte dont les conditions interdisent de partager l'accès ; ce paquet lit donc le classement lui-même.
+
+`--hub` élargit le catalogue depuis le [Hugging Face Hub](https://huggingface.co) au lieu d'ApXML : les dépôts texte puis image-texte les plus téléchargés des principales organisations à poids ouverts, avec le nombre de paramètres que le Hub calcule depuis les en-têtes safetensors, la profondeur, la longueur de contexte, le nombre d'experts puis la licence que chaque dépôt déclare. Chaque source permet la republication ; les deux fichiers sont donc copiés une fois par mois vers `https://deraison.ai/best-engine-ai-helper/data/` (`livebench.json`, crédité comme le demande CC BY 4.0, puis `hf-models.json`), que le paquet télécharge par `os_helper.download_file` avant de lire les sites eux-mêmes. La copie est ignorée passé son horizon (120 jours pour LiveBench, 62 pour le Hub). Lu le 2026-12-03, le Hub donne 162 modèles, dont LiveBench note 9.
+
+`--scores-only` fusionne les scores demandés sur les modèles déjà en cache, sans parcourir d'annuaire. `scripts/publish_data.py` construit les deux fichiers ; il n'envoie jamais rien.
 
 ## Table matérielle
 

@@ -22,6 +22,23 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ### Added
 
+- **`catalog update --hub`: the Hugging Face Hub replaces ApXML as a source
+  that can be shared.** `sources/hf_hub.py` lists the most-downloaded
+  open-weight repositories of twelve organisations and reads each one's size,
+  depth, context length, experts and licence from the Hub API and its
+  `config.json`. 162 models on 2026-12-03, of which LiveBench scores 9.
+
+- **A monthly copy on deraison.ai.** `scripts/publish_data.py` builds
+  `livebench.json` (CC BY 4.0, credited) and `hf-models.json`, meant for
+  `https://deraison.ai/best-engine-ai-helper/data/`. `--livebench` and `--hub`
+  download that copy through `os_helper.download_file` first, and read the
+  sites themselves when it is missing or past its horizon. Nothing from
+  ApXML is copied: its terms forbid redistribution.
+
+- **`catalog update --scores-only`** merges `--livebench` or `--arena` onto
+  the cached models without a directory crawl. A Hub id
+  (`google/gemma-4-31B-it`) now matches its LiveBench name (`gemma-4-31b`).
+
 - **`catalog update --livebench`: scores for the open-weight models ApXML
   lists.** A new source, `sources/livebench.py`, reads the newest LiveBench
   release from the site's own static files (no key, no account) and adds two

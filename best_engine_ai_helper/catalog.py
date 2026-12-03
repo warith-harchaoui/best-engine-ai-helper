@@ -716,7 +716,7 @@ def merge_livebench_axes(
     from .sources import livebench
 
     try:
-        result = livebench.fetch_livebench_scores(timeout=timeout)
+        result = livebench.fetch_scores(timeout=timeout)
     except Exception as exc:  # a dead site must not sink a good refresh
         return list(entries), f"No LiveBench score merged: {exc}", False
 
@@ -728,6 +728,23 @@ def merge_livebench_axes(
 
     total = len(matched) + len(report.get("unmatched") or [])
     return merged, f"LiveBench: matched {len(matched)}/{total} model(s) — {note}", True
+
+
+def cached_entries(cache_path: Path | None = None) -> list[dict[str, Any]]:
+    """
+    The entries the user cache holds, without the bundled seed.
+
+    Parameters
+    ----------
+    cache_path : Path or None
+        Defaults to :data:`CACHE_PATH`; override in tests.
+
+    Returns
+    -------
+    list[dict[str, Any]]
+        Cached entries in file order; empty when there is no cache.
+    """
+    return _load_yaml_file(cache_path if cache_path is not None else _CACHE_PATH)
 
 
 def write_cache(entries: list[dict[str, Any]], cache_path: Path | None = None) -> Path:
