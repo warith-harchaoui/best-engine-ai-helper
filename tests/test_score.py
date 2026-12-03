@@ -310,7 +310,8 @@ def test_every_priority_list_ends_at_the_broadest_axis_it_can_reach() -> None:
 
     The leaderboard mirror publishes a top twenty per board, so a model rated
     for code can be missing from text. Every list therefore falls through to
-    `arena`, the broadest rung available, before giving up.
+    `arena`, the broadest rung available, before giving up. LiveBench scores
+    every model in its release rather than a top twenty, so it is broad too.
     """
     for application, priority in score._APP_BENCH_PRIORITY.items():
-        assert priority[-1] in {"arena", "general"}, application
+        assert priority[-1] in {"arena", "general", "livebench"}, application

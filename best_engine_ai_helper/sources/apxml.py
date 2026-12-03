@@ -27,7 +27,9 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import json
+import random
 import re
+import time
 from typing import Any
 
 import requests
@@ -37,6 +39,11 @@ DIRECTORY_URL = "https://apxml.com/models?modelType=open_weight"
 
 # Per-model detail page; the spec object (VRAM, params, licence) lives here.
 MODEL_URL = "https://apxml.com/models/{slug}"
+
+# Jittered pause between two model pages on the same session, in seconds. A
+# refresh reads one page per model, a couple of hundred in a row; fired back
+# to back, that is a burst the site has every reason to refuse.
+_PAUSE_S = (0.3, 1.5)
 
 # ApXML returns an empty table to non-browser agents, so present a browser UA.
 _USER_AGENT = "Mozilla/5.0 (compatible; best-engine-ai-helper/0.2)"
@@ -357,7 +364,8 @@ def fetch_open_weight_models(
     """
     Fetch and normalize every open-weight model in the ApXML directory.
 
-    Network-bound: one request for the directory plus one per model. Pages that
+    Network-bound: one request for the directory plus one per model, each
+    after a jittered pause (:data:`_PAUSE_S`). Pages that
     fail to fetch or parse are skipped rather than aborting the whole refresh, so
     a single dead link never empties the feed.
 
@@ -389,6 +397,7 @@ def fetch_open_weight_models(
 
     models: list[dict[str, Any]] = []
     for slug in slugs:
+        time.sleep(random.uniform(*_PAUSE_S))
         # Best-effort per model: a broken page must not sink the whole feed.
         try:
             spec = parse_model_page(_fetch(MODEL_URL.format(slug=slug), sess, timeout))

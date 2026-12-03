@@ -861,7 +861,7 @@ outil MCP, comme tous les autres points d'entrée.
 | `storage` | Planifie la capacité : ce qui tient sur le disque, puis ce qui tient en mémoire ensemble |
 | `providers` | Quels fournisseurs cloud sont utilisables, puis pour les autres la variable à poser |
 | `catalog show` | Affiche le catalogue de modèles fusionné |
-| `catalog update` | Rafraîchit le cache modèles (`--ollama` pour des tags réellement tirables, `--arena` pour fusionner les notes LM Arena, `--cloud` pour retarifer le catalogue payant, `--cloud --arena` pour adopter en plus les modèles que les deux sources connaissent, `--limit N` pour un rafraîchissement partiel) |
+| `catalog update` | Rafraîchit le cache modèles (`--ollama` pour des tags réellement tirables, `--arena` pour fusionner les notes LM Arena, `--livebench` pour fusionner les scores LiveBench, `--cloud` pour retarifer le catalogue payant, `--cloud --arena` pour adopter en plus les modèles que les deux sources connaissent, `--limit N` pour un rafraîchissement partiel) |
 | `hardware show` | Affiche la table des puces matérielles connues |
 | `hardware update` | Enregistre la puce et la mémoire de cette machine dans le cache matériel |
 | `pull` | Télécharge le meilleur modèle et exécute les contrôles Ralph |
@@ -927,6 +927,12 @@ Il fait désormais deux choses à la place. Il remonte jusqu'au plus récent ins
 C'est la différence entre 0 note puis 37.
 
 Passé `MAX_SNAPSHOT_AGE_DAYS`, l'adaptateur refuse toujours puis nomme la raison, parce qu'un Elo d'une génération précédente classerait les modèles de 2025 au-dessus de ceux de 2026 — strictement pire que pas d'Elo du tout. Il n'annonce jamais un succès qui n'a rien enrichi.
+
+`--livebench` fusionne les scores de [LiveBench](https://livebench.ai), qui réécrit ses questions à chaque version puis note les réponses contre une vérité de référence. Il note des modèles ouverts qu'une station de travail charge (`gemma-4-31b`, `qwen3.8-27b`), que les tableaux de vingt de l'Arena n'atteignent jamais : c'est donc la source notée des entrées ApXML. Chaque entrée appariée reçoit deux axes, `livebench`, la moyenne globale de la version pondérée comme le site la pondère, puis `livebench_code`, sa catégorie Coding. Ils passent derrière les axes soignés à la main `general` et `code`, devant l'Arena.
+
+Seule la version la plus récente est lue, refusée au-delà de 120 jours. Un modèle que cette version a retiré reste sans note sur cet axe, parce que chaque version pose de nouvelles questions ; le chiffre de l'été à côté de celui de l'automne comparerait deux épreuves différentes. Lu le 2026-12-03 contre la version du 2026-11-06, cela apparie 2 des 20 entrées ApXML en cache, `gemma-4-31b` puis `kimi-k3`. Les dix-huit autres (`qwen3-8b`, `llama-3-70b`, la lignée Qwen3.5) sont des modèles que LiveBench a depuis retirés.
+
+ApXML affiche bien des chiffres LiveBench, Aider ou GPQA sur ses pages modèles, mais les sert derrière un jeton de compte dont les conditions interdisent de partager l'accès ; ce paquet lit donc le classement lui-même.
 
 ## Table matérielle
 

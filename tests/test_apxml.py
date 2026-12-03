@@ -119,6 +119,7 @@ def test_fetch_open_weight_models_skips_failures_and_honours_limit(monkeypatch) 
         raise apxml.requests.HTTPError("500 on the broken page")
 
     monkeypatch.setattr(apxml, "_fetch", fake_fetch)
+    monkeypatch.setattr(apxml, "_PAUSE_S", (0.0, 0.0))
     models = apxml.fetch_open_weight_models()
     assert [m["slug"] for m in models] == ["qwen35-9b"]
     # limit caps how many model pages are fetched.

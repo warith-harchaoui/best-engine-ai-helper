@@ -43,7 +43,7 @@ rejected.
 
 ```bash
 best-engine-ai-helper catalog show                  # the merged catalogue, as a table
-best-engine-ai-helper catalog update [--ollama] [--arena] [--cloud] [--limit N]
+best-engine-ai-helper catalog update [--ollama] [--arena] [--livebench] [--cloud] [--limit N]
 best-engine-ai-helper usages list                   # usage profiles and families
 best-engine-ai-helper usages show NAME              # one profile's needs
 best-engine-ai-helper usages resolve NAME [--family F1] [--out FILE]

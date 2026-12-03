@@ -18,7 +18,7 @@ Commands:
   browser plan    The ordered ladder of browser candidates for a usage, as JSON.
   browser choose  Which rung a given device and line would take (simulation).
   catalog show    Print the merged model catalog as a table.
-  catalog update  Refresh the catalog cache; --arena adds Arena ratings.
+  catalog update  Refresh the catalog cache; --arena, --livebench add scores.
   hardware show   Print the merged hardware chip table.
   hardware update Record this machine's chip and memory into the cache.
   pull            Pull the best model and run Ralph validation gates.
@@ -1262,6 +1262,19 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
     ),
 )
 @click.option(
+    "--livebench",
+    is_flag=True,
+    default=False,
+    help=(
+        "Also merge LiveBench scores (global average and coding) from its "
+        "newest release, refused past 120 days. LiveBench rates open-weight "
+        "models a workstation can load, which Arena does not, so this is the "
+        "scored source for ApXML entries. Only the newest release is read: "
+        "a model it dropped stays unscored rather than carrying an older "
+        "release's number."
+    ),
+)
+@click.option(
     "--cloud",
     "from_cloud",
     is_flag=True,
@@ -1276,7 +1289,12 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
     ),
 )
 def catalog_update(
-    limit: int | None, timeout: float, arena: bool, from_ollama: bool, from_cloud: bool
+    limit: int | None,
+    timeout: float,
+    arena: bool,
+    livebench: bool,
+    from_ollama: bool,
+    from_cloud: bool,
 ) -> None:
     """Refresh the catalog cache from the ApXML open-weight model directory.
 
@@ -1322,6 +1340,13 @@ def catalog_update(
     if arena:
         click.echo("Fetching conversational ratings from LM Arena mirrors…", err=True)
         entries, message, merged = _catalog.merge_arena_axes(entries, timeout=timeout)
+        if not merged:
+            logger.warning(message)
+        click.echo(message, err=True)
+
+    if livebench:
+        click.echo("Fetching benchmark scores from LiveBench…", err=True)
+        entries, message, merged = _catalog.merge_livebench_axes(entries, timeout=timeout)
         if not merged:
             logger.warning(message)
         click.echo(message, err=True)

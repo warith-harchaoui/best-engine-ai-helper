@@ -843,7 +843,7 @@ tool like every other endpoint.
 | `storage` | Plan capacity: what fits on disk, and what fits in memory together |
 | `providers` | Which cloud providers are usable right now, and for the others, the variable to set |
 | `catalog show` | Print the merged model catalog |
-| `catalog update` | Refresh the model cache (`--ollama` for pullable tags from the official library, `--arena` to merge LM Arena ratings, `--cloud` to reprice the paid catalogue, `--cloud --arena` to also adopt the models both sources know, `--limit N` for a partial refresh) |
+| `catalog update` | Refresh the model cache (`--ollama` for pullable tags from the official library, `--arena` to merge LM Arena ratings, `--livebench` to merge LiveBench scores, `--cloud` to reprice the paid catalogue, `--cloud --arena` to also adopt the models both sources know, `--limit N` for a partial refresh) |
 | `hardware show` | Print the known hardware chip table |
 | `hardware update` | Record this machine's chip and memory in the hardware cache |
 | `pull` | Download the best model and run the Ralph gates |
@@ -899,6 +899,12 @@ It now does two things instead. It walks back to the newest snapshot that *has* 
 That is the difference between 0 ratings and 37.
 
 Past `MAX_SNAPSHOT_AGE_DAYS` the adapter still refuses and names the reason, because an Elo from a previous generation would rank 2025's models above 2026's — strictly worse than no Elo. It never reports a success that enriched nothing.
+
+`--livebench` merges scores from [LiveBench](https://livebench.ai), which rewrites its questions every release and grades answers against ground truth. It rates open-weight models a workstation loads (`gemma-4-31b`, `qwen3.8-27b`), which Arena's boards of twenty never reach, so it is the scored source for ApXML entries. Two axes land on each matched entry: `livebench`, the release's global average weighted as the site weighs it, and `livebench_code`, its Coding category. They rank behind the curated `general` and `code` axes and ahead of Arena.
+
+Only the newest release is read, and one older than 120 days is refused. A model that release dropped stays unscored on this axis: each release asks new questions, so last summer's number next to this autumn's would compare two different tests. Read 2026-12-03 against release 2026-11-06, that matches 2 of the 20 cached ApXML entries, `gemma-4-31b` and `kimi-k3`. The other eighteen (`qwen3-8b`, `llama-3-70b`, the Qwen3.5 line) are models LiveBench has since retired.
+
+ApXML does show LiveBench, Aider and GPQA figures on its model pages, but serves them through an account token whose terms forbid sharing the access, so this package reads the leaderboard itself instead.
 
 ## Hardware table
 

@@ -6,6 +6,9 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ### Fixed
 
+- **The ApXML refresh paces its requests.** It read one model page per entry
+  back to back; each now waits a jittered 0.3 to 1.5 s on the same session.
+
 - **A mixture of experts decodes at the speed of its active parameters.** The
   estimate read every resident byte per token, so `qwen3-30b-a3b` came out at
   26 tok/s on a 400 GB/s machine, the speed of a dense 30B. It now reads the
@@ -18,6 +21,19 @@ All notable changes to best-engine-ai-helper are documented here.
   (`tests/test_moe_throughput.py`). Dense models are unchanged.
 
 ### Added
+
+- **`catalog update --livebench`: scores for the open-weight models ApXML
+  lists.** A new source, `sources/livebench.py`, reads the newest LiveBench
+  release from the site's own static files (no key, no account) and adds two
+  axes, `livebench` (global average, weighted as the site weighs it) and
+  `livebench_code` (Coding). They rank behind `general` and `code`, ahead of
+  Arena. A release older than 120 days is refused; only the newest release is
+  merged, so a model it retired stays unscored instead of carrying a number
+  from a different test. Each matched entry cites `livebench_release` and the
+  board name behind each axis. ApXML slugs that drop a version dot
+  (`qwen35-27b`) match their board name (`qwen3.5-27b`) unless two names
+  collapse to one. Against release 2026-11-06 this scores `gemma-4-31b` and
+  `kimi-k3`, which until now had no axis and never reached the frontier.
 
 - **The Pareto frontier of a local recommendation.** Each pick now carries
   `frontier`: every fitting model that no other fitting model beats on score,

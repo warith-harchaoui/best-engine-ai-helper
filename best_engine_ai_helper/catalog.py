@@ -695,6 +695,41 @@ def merge_arena_axes(
     return merged, f"Arena: matched {len(matched)}/{total} model(s) — {note}", True
 
 
+def merge_livebench_axes(
+    entries: list[dict[str, Any]],
+    timeout: float = 30.0,
+) -> tuple[list[dict[str, Any]], str, bool]:
+    """
+    Add LiveBench's ``livebench`` and ``livebench_code`` axes to ``entries``.
+
+    The same contract as :func:`merge_arena_axes`: never raises, never returns
+    quietly. Where Arena rates hosted frontier endpoints, LiveBench also rates
+    open-weight models a workstation can load, so this is the scored source for
+    the ApXML entries.
+
+    Returns
+    -------
+    (entries, message, merged)
+        ``entries`` enriched when ``merged`` is True, returned unchanged
+        otherwise. ``message`` is always worth showing the user.
+    """
+    from .sources import livebench
+
+    try:
+        result = livebench.fetch_livebench_scores(timeout=timeout)
+    except Exception as exc:  # a dead site must not sink a good refresh
+        return list(entries), f"No LiveBench score merged: {exc}", False
+
+    merged, report = livebench.merge_into(entries, result)
+    note = str(report.get("note") or "no reason given")
+    matched = report.get("matched") or []
+    if not matched:
+        return list(entries), f"No LiveBench score merged: {note}", False
+
+    total = len(matched) + len(report.get("unmatched") or [])
+    return merged, f"LiveBench: matched {len(matched)}/{total} model(s) — {note}", True
+
+
 def write_cache(entries: list[dict[str, Any]], cache_path: Path | None = None) -> Path:
     """
     Merge ``entries`` into the user catalog cache by ``id`` and write it to disk.

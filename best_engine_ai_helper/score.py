@@ -40,13 +40,19 @@ logger = logging.getLogger(__name__)
 # `arena_code` is the Arena's own coding board: still a preference vote, but
 # cast on coding prompts, so it outranks the undifferentiated `arena` for code
 # while still deferring to an execution-based benchmark like HumanEval+.
+#
+# The LiveBench axes sit behind the hand-curated ones and ahead of Arena. Their
+# answers are graded against ground truth on questions rewritten each release,
+# which is a measurement where Arena is a preference, and LiveBench rates
+# open-weight models of workstation size, which Arena's boards do not reach.
+# `livebench_code` is its Coding category, so it leads `livebench` for code.
 _APP_BENCH_PRIORITY: dict[str, list[str]] = {
-    "code": ["code", "general", "arena_code", "arena"],
-    "math": ["math", "general", "arena"],
-    "ocr": ["ocr", "vision", "arena_vision", "general", "arena"],
-    "vision": ["vision", "arena_vision", "general", "arena"],
-    "chat": ["arena", "general"],
-    "generalist": ["general", "arena"],
+    "code": ["code", "general", "livebench_code", "livebench", "arena_code", "arena"],
+    "math": ["math", "general", "livebench", "arena"],
+    "ocr": ["ocr", "vision", "arena_vision", "general", "livebench", "arena"],
+    "vision": ["vision", "arena_vision", "general", "livebench", "arena"],
+    "chat": ["arena", "general", "livebench"],
+    "generalist": ["general", "livebench", "arena"],
 }
 
 # What `application=None` means, per kind. Every surface that does not ask for
