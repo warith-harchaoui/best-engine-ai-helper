@@ -19,6 +19,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from datetime import datetime, timezone
@@ -27,6 +28,8 @@ from typing import Any
 
 import os_helper as osh
 import yaml
+
+logger = logging.getLogger(__name__)
 
 # Root of the installed package; models.yaml sits next to pyproject.toml
 # Data lives INSIDE the package. These files used to sit beside it, next to
@@ -165,7 +168,7 @@ def servable_only(rows: list[dict[str, Any]], backend: str) -> list[dict[str, An
     kept = [row for row in rows if servable(row, backend)]
     dropped = len(rows) - len(kept)
     if dropped:
-        osh.debug(
+        logger.debug(
             f"{dropped} catalog entr{'y' if dropped == 1 else 'ies'} cannot be served "
             f"by {backend} and were left out of the recommendation."
         )
@@ -221,16 +224,16 @@ def _load_yaml_file(path: Path) -> list[dict[str, Any]]:
         Parsed entries, or [] if the file is absent or empty.
     """
     if not osh.file_exists(str(path)):
-        osh.debug(f"YAML file absent, treating as empty:\n\t{path}")
+        logger.debug(f"YAML file absent, treating as empty:\n\t{path}")
         return []
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
-        osh.warning(f"Malformed YAML, ignoring:\n\t{path}\n\t{exc}")
+        logger.warning(f"Malformed YAML, ignoring:\n\t{path}\n\t{exc}")
         return []
     # yaml.safe_load returns None for empty files
     if raw is None:
-        osh.debug(f"YAML file empty, treating as empty:\n\t{path}")
+        logger.debug(f"YAML file empty, treating as empty:\n\t{path}")
         return []
     if not isinstance(raw, list):
         # A syntactically valid YAML document whose top level isn't a list (a
@@ -239,7 +242,7 @@ def _load_yaml_file(path: Path) -> list[dict[str, Any]]:
         # `list(a_string)` would silently return one-character "entries" --
         # either way, garbage that breaks every downstream `entry.get(...)`
         # call instead of a clear, loggable error at the source.
-        osh.warning(f"YAML file does not contain a list at the top level, ignoring:\n\t{path}")
+        logger.warning(f"YAML file does not contain a list at the top level, ignoring:\n\t{path}")
         return []
     return list(raw)
 
@@ -348,9 +351,9 @@ def load_catalog(catalog_path: Path | None = None) -> list[dict[str, Any]]:
     # Start with the bundled seed; this must exist
     seed = _load_yaml_file(seed_path)
     if not seed and catalog_path is not None:
-        osh.error(f"Catalog not found:\n\t{seed_path}")
+        logger.error(f"Catalog not found:\n\t{seed_path}")
         raise FileNotFoundError(f"Catalog not found: {seed_path}")
-    osh.info(f"Loaded {len(seed)} model(s) from seed catalog:\n\t{seed_path}")
+    logger.info(f"Loaded {len(seed)} model(s) from seed catalog:\n\t{seed_path}")
 
     # Build a lookup by id so cache entries can overwrite in O(1)
     merged: dict[str, dict[str, Any]] = {e["id"]: e for e in seed}
@@ -358,7 +361,7 @@ def load_catalog(catalog_path: Path | None = None) -> list[dict[str, Any]]:
     # Overlay user cache entries; absent cache is silently ignored
     cache_entries = _load_yaml_file(_CACHE_PATH)
     if cache_entries:
-        osh.info(f"Overlaying {len(cache_entries)} cached entry(ies):\n\t{_CACHE_PATH}")
+        logger.info(f"Overlaying {len(cache_entries)} cached entry(ies):\n\t{_CACHE_PATH}")
     for entry in cache_entries:
         merged[entry["id"]] = _overlay(merged.get(entry["id"]), entry)
 
@@ -444,7 +447,7 @@ def normalize_apxml_spec(spec: dict[str, Any], fetched_at: str) -> dict[str, Any
     """
     slug = spec.get("slug")
     if not slug:
-        osh.debug(f"ApXML spec without a slug, skipping:\n\t{spec.get('name')!r}")
+        logger.debug(f"ApXML spec without a slug, skipping:\n\t{spec.get('name')!r}")
         return None
 
     ram_gb = spec.get("ram_gb")
@@ -454,7 +457,7 @@ def normalize_apxml_spec(spec: dict[str, Any], fetched_at: str) -> dict[str, Any
         # machine's memory -- which is the catalog's entire job. Skipped rather
         # than stored with a null, exactly as `ollama_library.to_specs` skips a
         # family that lists no sizes.
-        osh.debug(f"ApXML spec with no size information, skipping:\n\t{slug!r}")
+        logger.debug(f"ApXML spec with no size information, skipping:\n\t{slug!r}")
         return None
 
     # Invert estimate_ram: disk ≈ ram / overhead. Estimate only, like the seed.
@@ -535,12 +538,12 @@ def normalize_ollama_spec(spec: dict[str, Any], fetched_at: str) -> dict[str, An
     """
     ident = str(spec.get("id") or "").strip()
     if not ident:
-        osh.debug(f"Ollama-library spec without an id, skipping:\n\t{spec!r}")
+        logger.debug(f"Ollama-library spec without an id, skipping:\n\t{spec!r}")
         return None
 
     disk_gb = spec.get("disk_gb")
     if not isinstance(disk_gb, (int, float)) or disk_gb <= 0:
-        osh.debug(f"Ollama-library spec without a usable size, skipping:\n\t{ident}")
+        logger.debug(f"Ollama-library spec without a usable size, skipping:\n\t{ident}")
         return None
 
     return {
@@ -722,5 +725,5 @@ def write_cache(entries: list[dict[str, Any]], cache_path: Path | None = None) -
     _atomic_write_text(
         path, yaml.safe_dump(list(merged.values()), sort_keys=False, allow_unicode=True)
     )
-    osh.info(f"Wrote {len(merged)} cached model(s):\n\t{path}")
+    logger.info(f"Wrote {len(merged)} cached model(s):\n\t{path}")
     return path

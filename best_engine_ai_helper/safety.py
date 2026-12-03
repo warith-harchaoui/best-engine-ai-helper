@@ -107,10 +107,11 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 from typing import Any, Literal
 
-import os_helper as osh
+logger = logging.getLogger(__name__)
 
 Action = Literal["block", "redact", "warn"]
 
@@ -241,7 +242,7 @@ def scan_text(text: str) -> dict[str, Any]:
         classifier = _cached_nsfw_text_classifier()
         result = classifier(text, truncation=True)[0]
     except Exception as exc:  # noqa: BLE001 — model fetch/load/inference, not the caller's fault
-        osh.warning(
+        logger.warning(
             f"safety.scan_text: classifier unavailable ({exc!r}); falling back to the heuristic."
         )
         return {"score": _fallback_text_score(text), "label": "nsfw", "backend": "heuristic"}
@@ -254,7 +255,7 @@ def scan_text(text: str) -> dict[str, Any]:
     # exists to avoid (see module docstring).
     nsfw_entry = next((r for r in result if str(r.get("label", "")).lower() == "nsfw"), None)
     if nsfw_entry is None:
-        osh.warning(
+        logger.warning(
             "safety.scan_text: classifier output has no 'nsfw' label (got "
             f"{[r.get('label') for r in result]!r}); falling back to the heuristic."
         )
@@ -363,13 +364,13 @@ def scan_image(image_bytes: bytes) -> dict[str, Any]:
     except ImportError:
         return {"score": 0.0, "label": "unavailable", "backend": "unavailable"}
     except Exception as exc:  # noqa: BLE001 — a present but unreadable ONNX head
-        osh.warning(f"safety.scan_image: could not load the classifier head: {exc!r}")
+        logger.warning(f"safety.scan_image: could not load the classifier head: {exc!r}")
         return {"score": 0.0, "label": "unavailable", "backend": "unavailable"}
 
     try:
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     except Exception as exc:  # noqa: BLE001 — malformed/truncated bytes, not our bug
-        osh.warning(f"safety.scan_image: could not decode image bytes: {exc!r}")
+        logger.warning(f"safety.scan_image: could not decode image bytes: {exc!r}")
         return {"score": 0.0, "label": "unavailable", "backend": "unavailable"}
 
     # The CLIP encoder is fetched from HuggingFace on first use, so this is the
@@ -381,7 +382,7 @@ def scan_image(image_bytes: bytes) -> dict[str, Any]:
         input_name = session.get_inputs()[0].name
         score = float(session.run(None, {input_name: embedding})[0].reshape(-1)[0])
     except Exception as exc:  # noqa: BLE001 — encoder fetch/load/inference
-        osh.warning(f"safety.scan_image: classifier unavailable ({exc!r}).")
+        logger.warning(f"safety.scan_image: classifier unavailable ({exc!r}).")
         return {"score": 0.0, "label": "unavailable", "backend": "unavailable"}
     return {"score": score, "label": "nsfw", "backend": "clip"}
 
@@ -451,7 +452,7 @@ def check_text(
     flagged = result["score"] >= threshold
     out_text = text
     if flagged:
-        osh.warning(
+        logger.warning(
             f"safety: {direction} text flagged (label={result['label']}, "
             f"score={result['score']:.2f}, backend={result['backend']})"
         )
@@ -460,7 +461,7 @@ def check_text(
         if action == "redact":
             out_text = "[redacted by best-engine-ai-helper safety policy]"
     else:
-        osh.info(f"safety: {direction} text OK (backend={result['backend']})")
+        logger.info(f"safety: {direction} text OK (backend={result['backend']})")
     return {**result, "flagged": flagged, "text": out_text}
 
 
@@ -522,12 +523,12 @@ def check_image(
     result = scan_image(image_bytes)
     flagged = result["score"] >= threshold and result["backend"] != "unavailable"
     if flagged:
-        osh.warning(
+        logger.warning(
             f"safety: {direction} image flagged (score={result['score']:.2f}, "
             f"backend={result['backend']})"
         )
         if action == "block":
             raise SafetyViolation(direction, "image", result["score"], result["label"])
     else:
-        osh.info(f"safety: {direction} image OK (backend={result['backend']})")
+        logger.info(f"safety: {direction} image OK (backend={result['backend']})")
     return {**result, "flagged": flagged}

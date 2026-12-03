@@ -27,6 +27,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 from typing import Any
@@ -37,6 +38,8 @@ import os_helper as osh
 # file name, so this resolver and the writer (``pull.write_env``) can never
 # disagree about where the selection lives.
 from .pull import _CONFIG_JSON, _USER_DIR
+
+logger = logging.getLogger(__name__)
 
 # Conservative defaults used when nothing has been selected yet.
 #
@@ -89,14 +92,14 @@ def load_config() -> dict[str, Any]:
     # Missing file == "no selection yet": the overwhelmingly common path in CI
     # and on a fresh machine. Return empty rather than raising.
     if not osh.file_exists(str(path)):
-        osh.debug(f"No persisted selection yet:\n\t{path}")
+        logger.debug(f"No persisted selection yet:\n\t{path}")
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         # Unreadable or malformed: degrade to "no selection" so the caller
         # falls through to its default instead of crashing on a bad file.
-        osh.warning(f"Unreadable/malformed config, ignoring:\n\t{path}\n\t{exc}")
+        logger.warning(f"Unreadable/malformed config, ignoring:\n\t{path}\n\t{exc}")
         return {}
     # Guard the shape: only a JSON object carries the string values we expect.
     return data if isinstance(data, dict) else {}
@@ -125,17 +128,17 @@ def _resolve(keys: tuple[str, ...], default: str, config: dict[str, Any] | None)
     for key in keys:
         value = os.environ.get(key)
         if value:
-            osh.debug(f"Resolved from env {key}: {value}")
+            logger.debug(f"Resolved from env {key}: {value}")
             return value
     # 2. Otherwise consult the persisted selection from the last `pull`.
     cfg = load_config() if config is None else config
     for key in keys:
         value = cfg.get(key)
         if isinstance(value, str) and value:
-            osh.debug(f"Resolved from config {key}: {value}")
+            logger.debug(f"Resolved from config {key}: {value}")
             return value
     # 3. Nothing decided anywhere: hand back the safe built-in default.
-    osh.debug(f"No selection found, using default: {default}")
+    logger.debug(f"No selection found, using default: {default}")
     return default
 
 
@@ -253,7 +256,9 @@ def load_preferences() -> dict[str, Any]:
     try:
         saved = yaml.safe_load(_PREFERENCES_YAML.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 — a corrupt file must not break ranking
-        osh.warning(f"Could not read preferences, using defaults:\n\t{_PREFERENCES_YAML}\n\t{exc}")
+        logger.warning(
+            f"Could not read preferences, using defaults:\n\t{_PREFERENCES_YAML}\n\t{exc}"
+        )
         return prefs
     if isinstance(saved, dict):
         for key in prefs:
@@ -263,7 +268,7 @@ def load_preferences() -> dict[str, Any]:
             # A file written before 1.11.2 can hold `.nan`: the default is the
             # only usable reading of it, and serving it would hand GET a null.
             if isinstance(value, float) and not math.isfinite(value):
-                osh.warning(f"Preference {key!r} is not a finite number, using the default")
+                logger.warning(f"Preference {key!r} is not a finite number, using the default")
                 continue
             prefs[key] = value
     return prefs
@@ -294,7 +299,7 @@ def save_preferences(values: dict[str, Any]) -> dict[str, Any]:
     prefs = load_preferences()
     for key, raw in (values or {}).items():
         if key not in _PREFERENCE_DEFAULTS:
-            osh.debug(f"Ignoring unknown preference {key!r}")
+            logger.debug(f"Ignoring unknown preference {key!r}")
             continue
         default = _PREFERENCE_DEFAULTS[key]
         try:
@@ -305,7 +310,7 @@ def save_preferences(values: dict[str, Any]) -> dict[str, Any]:
             if isinstance(value, float) and not math.isfinite(value):
                 raise ValueError("not a finite number")
         except (TypeError, ValueError):
-            osh.warning(
+            logger.warning(
                 f"Preference {key!r} could not be read as {type(default).__name__}: {raw!r}"
             )
             continue
@@ -315,5 +320,5 @@ def save_preferences(values: dict[str, Any]) -> dict[str, Any]:
     _PREFERENCES_YAML.write_text(
         yaml.safe_dump(prefs, sort_keys=True, allow_unicode=True), encoding="utf-8"
     )
-    osh.info(f"Preferences saved:\n\t{_PREFERENCES_YAML}")
+    logger.info(f"Preferences saved:\n\t{_PREFERENCES_YAML}")
     return prefs

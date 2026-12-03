@@ -20,12 +20,13 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
-import os_helper as osh
-
 from . import i18n
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Reference fixtures with deliberate charter violations
@@ -90,7 +91,7 @@ def validate(llm_chat: Callable[..., Any]) -> bool:
     """
     from . import ralph
 
-    osh.info("Running LLM prose-loop gate (em dash + French seam fixtures)")
+    logger.info("Running LLM prose-loop gate (em dash + French seam fixtures)")
 
     # Test 1: em dash in English fixture
     fixed_en = ralph.prose_loop(
@@ -101,7 +102,7 @@ def validate(llm_chat: Callable[..., Any]) -> bool:
     )
     # The em dash character should not survive after fixing
     if "—" in fixed_en:
-        osh.warning("LLM gate FAILED: em dash survived the English fixture")
+        logger.warning("LLM gate FAILED: em dash survived the English fixture")
         return False
 
     # Test 2: "Par ailleurs" seam in French fixture
@@ -113,8 +114,8 @@ def validate(llm_chat: Callable[..., Any]) -> bool:
     )
     # The banned transition must not survive in either paragraph
     if "par ailleurs" in fixed_fr.lower():
-        osh.warning("LLM gate FAILED: 'Par ailleurs' survived the French fixture")
+        logger.warning("LLM gate FAILED: 'Par ailleurs' survived the French fixture")
         return False
 
-    osh.info("LLM prose-loop gate PASSED")
+    logger.info("LLM prose-loop gate PASSED")
     return True

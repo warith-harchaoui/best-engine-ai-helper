@@ -70,6 +70,8 @@ from .recommend import recommend as _recommend_engines
 from .recommend import to_markdown as _report_markdown
 from .recommend import write_report as _write_report
 
+logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
 # Formatting helpers
 # ---------------------------------------------------------------------------
@@ -184,9 +186,10 @@ def _fmt_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
 )
 def cli(verbose: int) -> None:
     """Pick and pull the best local LLM/VLM for the current hardware."""
-    # Configure the os_helper logger so library osh.info/debug calls surface on
-    # demand. Logs go to stderr so command stdout (JSON, tables) stays clean and
-    # pipeable. Default keeps only warnings and errors; -v adds info, -vv debug.
+    # Configure the root logger once, here, so every module's
+    # `logging.getLogger(__name__)` records surface on demand. Logs go to
+    # stderr so command stdout (JSON, tables) stays clean and pipeable.
+    # Default keeps only warnings and errors; -v adds info, -vv debug.
     level = {0: logging.WARNING, 1: logging.INFO}.get(verbose, logging.DEBUG)
     osh.init_logging(level=level, stdout=False)
     # Local-only activity/cost ledger (see observe.py and the `usage` command);
@@ -566,7 +569,7 @@ def resolve_cmd(brief: str, out: str | None, backend: str, endpoint: str | None)
         descriptor = _engine.resolve(brief_path, backend=backend, endpoint=endpoint)
         _engine.write_engine(descriptor, out_path)
     except Exception as exc:  # keep resolution failures readable, no traceback
-        osh.error(f"resolve failed:\n\t{exc}")
+        logger.error(f"resolve failed:\n\t{exc}")
         click.echo(f"resolve failed: {exc}", err=True)
         sys.exit(1)
 
@@ -1096,7 +1099,7 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
     try:
         fetched = litellm_prices.fetch_cloud_prices(timeout=timeout)
     except Exception as exc:  # network / parse failures should not traceback
-        osh.error(f"catalog update --cloud failed:\n\t{exc}")
+        logger.error(f"catalog update --cloud failed:\n\t{exc}")
         click.echo(f"catalog update --cloud failed: {exc}", err=True)
         sys.exit(1)
 
@@ -1126,7 +1129,7 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
         click.echo("Fetching conversational ratings from LM Arena mirrors…", err=True)
         ratings, note = _catalog.fetch_arena_safely(timeout)
         if ratings is None:
-            osh.warning(note)
+            logger.warning(note)
             click.echo(note, err=True)
         else:
             repriced, message, merged_ok = _catalog.merge_arena_axes(repriced, ratings=ratings)
@@ -1144,7 +1147,7 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
             # against a current board, and reporting it as a problem while
             # eighteen models land underneath would be noise.
             if not merged_ok and not adopted:
-                osh.warning(message)
+                logger.warning(message)
 
     path = _cc.write_cloud_cache(repriced + adopted)
     click.echo(f"Repriced {len(repriced) - len(missing)} of {len(repriced)} model(s) -> {path}")
@@ -1308,7 +1311,7 @@ def catalog_update(
             specs = apxml.fetch_open_weight_models(timeout=timeout, limit=limit)
             entries = _catalog.normalize_apxml_specs(specs)
     except Exception as exc:  # network / parse failures should not traceback
-        osh.error(f"catalog update failed:\n\t{exc}")
+        logger.error(f"catalog update failed:\n\t{exc}")
         click.echo(f"catalog update failed: {exc}", err=True)
         sys.exit(1)
 
@@ -1320,7 +1323,7 @@ def catalog_update(
         click.echo("Fetching conversational ratings from LM Arena mirrors…", err=True)
         entries, message, merged = _catalog.merge_arena_axes(entries, timeout=timeout)
         if not merged:
-            osh.warning(message)
+            logger.warning(message)
         click.echo(message, err=True)
 
     path = _catalog.write_cache(entries)
@@ -1946,7 +1949,7 @@ def lightweight_prepare(model: str) -> None:
         click.echo(str(exc), err=True)
         sys.exit(1)
     except Exception as exc:  # the download surface is wide; stay readable
-        osh.error(f"lightweight prepare failed:\n\t{exc}")
+        logger.error(f"lightweight prepare failed:\n\t{exc}")
         click.echo(f"lightweight prepare failed: {exc}", err=True)
         sys.exit(1)
     click.echo(
@@ -2288,7 +2291,7 @@ def imagine_generate(
         click.echo(str(exc), err=True)
         sys.exit(1)
     except Exception as exc:  # the pipeline surface is wide; stay readable
-        osh.error(f"image generation failed:\n\t{exc}")
+        logger.error(f"image generation failed:\n\t{exc}")
         click.echo(f"image generation failed: {exc}", err=True)
         sys.exit(1)
 

@@ -32,6 +32,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import difflib
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,8 @@ from . import engine as _engine
 from .score import EMBED_SCORE_KEY as _EMBED_KEY
 from .score import effective_budget as _effective_budget
 from .score import sizeable_only as _sizeable_only
+
+logger = logging.getLogger(__name__)
 
 # Root of the installed package; usages.yaml sits next to models.yaml.
 # Data lives INSIDE the package. These files used to sit beside it, next to
@@ -88,12 +91,12 @@ def _load_doc(path: Path) -> dict[str, Any]:
     {}
     """
     if not osh.file_exists(str(path)):
-        osh.debug(f"Usage catalog absent, treating as empty:\n\t{path}")
+        logger.debug(f"Usage catalog absent, treating as empty:\n\t{path}")
         return {}
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
-        osh.warning(f"Malformed usage catalog, ignoring:\n\t{path}\n\t{exc}")
+        logger.warning(f"Malformed usage catalog, ignoring:\n\t{path}\n\t{exc}")
         return {}
     return raw if isinstance(raw, dict) else {}
 
@@ -440,7 +443,7 @@ def _resolve_embedding(
 
     embedders = [e for e in catalog if e.get("kind") == "embed"]
     if not embedders:
-        osh.warning("No embedding model in the catalog; F3 cannot be resolved.")
+        logger.warning("No embedding model in the catalog; F3 cannot be resolved.")
         chosen: dict[str, Any] | None = None
         fits = False
     else:
@@ -462,7 +465,7 @@ def _resolve_embedding(
             # Nothing fits: smallest embedder, flagged, so the caller can warn.
             chosen = min(embedders, key=lambda e: float(e.get("ram_gb", 0) or 0))
             fits = False
-            osh.warning(
+            logger.warning(
                 f"No embedder fits the {budget:.1f} GB budget; "
                 f"falling back to smallest: {chosen.get('id')}"
             )
@@ -545,7 +548,7 @@ def _annotate(
             score = section.get("score")
             if score is not None and score < float(min_quality):
                 section["below_min_quality"] = True
-                osh.warning(
+                logger.warning(
                     f"{descriptor[label_key]}: chosen {kind} scores {score:.0f} on "
                     f"its axis, below the profile's advisory floor {min_quality}."
                 )

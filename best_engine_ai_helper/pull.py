@@ -14,6 +14,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -23,6 +24,8 @@ from pathlib import Path
 from typing import IO
 
 import os_helper as osh
+
+logger = logging.getLogger(__name__)
 
 # User-writable runtime directory; created on first run by write_env
 _USER_DIR = Path.home() / ".best-engine-ai-helper"
@@ -88,7 +91,7 @@ def installed_tags(base_url: str | None = None, *, timeout: float = 1.5) -> set[
         response.raise_for_status()
         models = response.json().get("models", [])
     except Exception as exc:  # noqa: BLE001 — no daemon is normal here
-        osh.debug(f"Ollama /api/tags unreachable ({exc}); availability unknown.")
+        logger.debug(f"Ollama /api/tags unreachable ({exc}); availability unknown.")
         return set()
 
     tags: set[str] = set()
@@ -153,7 +156,7 @@ def context_length(tag: str, base_url: str | None = None, *, timeout: float = 5.
         response.raise_for_status()
         info = response.json().get("model_info") or {}
     except Exception as exc:  # noqa: BLE001 — no daemon, or no such model
-        osh.debug(f"Ollama /api/show unreachable for {tag} ({exc}); context length unknown.")
+        logger.debug(f"Ollama /api/show unreachable for {tag} ({exc}); context length unknown.")
         return None
 
     for key, value in info.items():
@@ -163,7 +166,7 @@ def context_length(tag: str, base_url: str | None = None, *, timeout: float = 5.
             except (TypeError, ValueError):
                 continue
             if window > 0:
-                osh.debug(f"{tag}: {key} = {window}")
+                logger.debug(f"{tag}: {key} = {window}")
                 return window
     return None
 
@@ -206,7 +209,7 @@ def ollama_pull(tag: str, *, timeout: int = 600, out: IO[str] | None = None) -> 
     True
     """
     sink = out or sys.stdout
-    osh.info(f"Pulling model via ollama:\n\t{tag}")
+    logger.info(f"Pulling model via ollama:\n\t{tag}")
     # stderr=subprocess.STDOUT merges the two streams so progress lines appear
     try:
         proc = subprocess.Popen(
@@ -216,7 +219,7 @@ def ollama_pull(tag: str, *, timeout: int = 600, out: IO[str] | None = None) -> 
             text=True,
         )
     except FileNotFoundError as exc:
-        osh.error("ollama binary not found. Install from https://ollama.com")
+        logger.error("ollama binary not found. Install from https://ollama.com")
         raise FileNotFoundError("ollama binary not found. Install from https://ollama.com") from exc
 
     # `for line in proc.stdout` below blocks on each read until a line
@@ -245,14 +248,14 @@ def ollama_pull(tag: str, *, timeout: int = 600, out: IO[str] | None = None) -> 
         watchdog.cancel()
 
     if timed_out.is_set():
-        osh.error(f"Pull timed out after {timeout}s (process killed):\n\t{tag}")
+        logger.error(f"Pull timed out after {timeout}s (process killed):\n\t{tag}")
         raise subprocess.TimeoutExpired(["ollama", "pull", tag], timeout)
 
     ok = proc.returncode == 0
     if ok:
-        osh.info(f"Pull succeeded:\n\t{tag}")
+        logger.info(f"Pull succeeded:\n\t{tag}")
     else:
-        osh.error(f"Pull failed (exit {proc.returncode}):\n\t{tag}")
+        logger.error(f"Pull failed (exit {proc.returncode}):\n\t{tag}")
     return ok
 
 
@@ -285,7 +288,7 @@ def ollama_rm(tag: str, *, timeout: int = 60) -> bool:
     >>> True  # placeholder
     True
     """
-    osh.info(f"Removing model via ollama:\n\t{tag}")
+    logger.info(f"Removing model via ollama:\n\t{tag}")
     try:
         result = subprocess.run(
             ["ollama", "rm", tag],
@@ -294,11 +297,11 @@ def ollama_rm(tag: str, *, timeout: int = 60) -> bool:
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        osh.error(f"Removal timed out after {timeout}s (process killed):\n\t{tag}")
+        logger.error(f"Removal timed out after {timeout}s (process killed):\n\t{tag}")
         return False
     ok = result.returncode == 0
     if not ok:
-        osh.warning(f"Removal failed (exit {result.returncode}):\n\t{tag}")
+        logger.warning(f"Removal failed (exit {result.returncode}):\n\t{tag}")
     return ok
 
 
@@ -360,7 +363,7 @@ def write_env(
         f"export BEST_LLM_BASE_URL={base_url}\n"
     )
     _atomic_write_text(env_sh_path, env_content)
-    osh.info(f"Wrote shell env file:\n\t{env_sh_path}")
+    logger.info(f"Wrote shell env file:\n\t{env_sh_path}")
 
     # JSON format for scripts that prefer structured config over shell sourcing
     config = {
@@ -370,6 +373,6 @@ def write_env(
         "BEST_LLM_BASE_URL": base_url,
     }
     _atomic_write_text(config_path, json.dumps(config, indent=2) + "\n")
-    osh.info(f"Wrote JSON config file:\n\t{config_path}")
+    logger.info(f"Wrote JSON config file:\n\t{config_path}")
 
     return env_sh_path

@@ -66,16 +66,18 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import secrets
 import time
 from collections.abc import Callable, Iterator
 from typing import Any, Literal
 
-import os_helper as osh
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["openai-compatible"])
 
@@ -224,7 +226,7 @@ def default_mode(env: dict[str, str] | None = None) -> str:
         return "local"
     if raw in _MODE_NAMES:
         return raw
-    osh.warning(
+    logger.warning(
         f"{MODE_ENV}={raw!r} is not one of {sorted(_MODE_NAMES)}; serving local. "
         "The unrecognised value is not treated as 'cloud' on purpose: that "
         "direction spends money on a typo."
@@ -411,7 +413,7 @@ def _engine_for(kind: str, task: str | None, mode: str = "local") -> dict[str, A
     try:
         descriptor = _engine.resolve(brief)
     except Exception as exc:  # noqa: BLE001 — a failed resolution is a 503, not a crash
-        osh.warning(f"OpenAI surface could not resolve a {kind} {mode} engine: {exc!r}")
+        logger.warning(f"OpenAI surface could not resolve a {kind} {mode} engine: {exc!r}")
         _ENGINE_CACHE[key] = None
         return None
     _ENGINE_CACHE[key] = descriptor
@@ -929,7 +931,7 @@ def list_models() -> dict[str, Any]:
         try:
             section = resolve()
         except Exception as exc:  # noqa: BLE001 — listing models must not 500
-            osh.debug(f"Could not resolve {name} for the model list: {exc!r}")
+            logger.debug(f"Could not resolve {name} for the model list: {exc!r}")
             return entry
         resolved = section.get("model")
         if resolved:
@@ -1124,7 +1126,7 @@ def _chat_once(
             kind=parsed["kind"],
         )
     except Exception as exc:  # noqa: BLE001 — a backend failure is a 502, not a traceback
-        osh.error(f"OpenAI chat completion failed:\n\t{exc}")
+        logger.error(f"OpenAI chat completion failed:\n\t{exc}")
         raise _fail(502, f"the backend failed: {exc}", kind="server_error") from exc
     finally:
         _llm.remove_observer(_observe)
@@ -1192,7 +1194,7 @@ def _stream_chat(request: ChatCompletionRequest) -> Iterator[str]:
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001 — mid-stream, the only channel is the stream
-        osh.error(f"OpenAI chat stream failed:\n\t{exc}")
+        logger.error(f"OpenAI chat stream failed:\n\t{exc}")
         yield f"data: {json.dumps({'error': {'message': str(exc)}})}\n\n"
     yield _chunk({}, finish="stop")
     yield "data: [DONE]\n\n"
@@ -1305,7 +1307,7 @@ def embeddings(request: EmbeddingRequest) -> dict[str, Any]:
             section = resolved.get("embed") or resolved.get("llm") or {}
             model = section.get("model")
         except Exception as exc:  # noqa: BLE001 — fall through to llm.embed's own default
-            osh.debug(f"Could not resolve an embedder through the usage catalogue: {exc!r}")
+            logger.debug(f"Could not resolve an embedder through the usage catalogue: {exc!r}")
             model = None
 
     vectors: list[dict[str, Any]] = []
@@ -1315,7 +1317,7 @@ def embeddings(request: EmbeddingRequest) -> dict[str, Any]:
         try:
             vector = _llm.embed(text, model=model)
         except Exception as exc:  # noqa: BLE001
-            osh.error(f"OpenAI embeddings failed:\n\t{exc}")
+            logger.error(f"OpenAI embeddings failed:\n\t{exc}")
             raise _fail(502, f"the embedding backend failed: {exc}", kind="server_error") from exc
         payload: Any = vector
         if request.encoding_format == "base64":
@@ -1427,7 +1429,7 @@ def images_generations(request: ImageRequest) -> dict[str, Any]:
         except ImportError as exc:
             raise _fail(503, str(exc), kind="server_error") from exc
         except Exception as exc:  # noqa: BLE001
-            osh.error(f"OpenAI image generation failed:\n\t{exc}")
+            logger.error(f"OpenAI image generation failed:\n\t{exc}")
             raise _fail(502, f"the image backend failed: {exc}", kind="server_error") from exc
         encoded = base64.b64encode(png).decode()
         if request.response_format == "url":

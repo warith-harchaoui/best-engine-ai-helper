@@ -20,6 +20,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from datetime import datetime, timezone
@@ -28,6 +29,8 @@ from typing import Any
 
 import os_helper as osh
 import yaml
+
+logger = logging.getLogger(__name__)
 
 # Data lives INSIDE the package. These files used to sit beside it, next to
 # pyproject.toml, where `package-data` patterns — which resolve relative to a
@@ -65,12 +68,12 @@ def _load_yaml_file(path: Path) -> list[dict[str, Any]]:
         Parsed entries, or [] if the file is missing or empty.
     """
     if not osh.file_exists(str(path)):
-        osh.debug(f"Hardware YAML absent, treating as empty:\n\t{path}")
+        logger.debug(f"Hardware YAML absent, treating as empty:\n\t{path}")
         return []
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
-        osh.warning(f"Malformed hardware YAML, ignoring:\n\t{path}\n\t{exc}")
+        logger.warning(f"Malformed hardware YAML, ignoring:\n\t{path}\n\t{exc}")
         return []
     return list(raw) if raw else []
 
@@ -104,7 +107,7 @@ def load_hardware(hardware_path: Path | None = None) -> list[dict[str, Any]]:
     """
     seed_path = hardware_path if hardware_path is not None else _SEED_PATH
     seed = _load_yaml_file(seed_path)
-    osh.info(f"Loaded {len(seed)} hardware entry(ies) from seed:\n\t{seed_path}")
+    logger.info(f"Loaded {len(seed)} hardware entry(ies) from seed:\n\t{seed_path}")
 
     # Composite key: chip name + memory tier (multiple tiers per chip are common)
     def _key(e: dict[str, Any]) -> tuple[str, float]:
@@ -164,9 +167,9 @@ def lookup_chip(chip_name: str, hardware: list[dict[str, Any]]) -> dict[str, Any
         # Substring match lets 'M2 Max' match 'Apple M2 Max' without
         # requiring the caller to know the exact prefix
         if needle in entry.get("chip", "").lower():
-            osh.debug(f"Chip '{chip_name}' matched entry '{entry.get('chip')}'")
+            logger.debug(f"Chip '{chip_name}' matched entry '{entry.get('chip')}'")
             return entry
-    osh.warning(f"Chip not found in hardware table:\n\t{chip_name}")
+    logger.warning(f"Chip not found in hardware table:\n\t{chip_name}")
     return None
 
 
@@ -219,7 +222,7 @@ def detect_local_entry(fetched_at: str | None = None) -> dict[str, Any] | None:
     mem_key = _VENDOR_MEMORY_KEY.get(vendor, "ram_gb")
     memory_gb = memory.get(mem_key) or memory.get("ram_gb")
     if not memory_gb:
-        osh.warning("No usable memory detected; nothing to record for this machine.")
+        logger.warning("No usable memory detected; nothing to record for this machine.")
         return None
 
     # Prefer the detected chip label; fall back to a vendor tag when the platform
@@ -290,5 +293,5 @@ def write_cache(entries: list[dict[str, Any]], cache_path: Path | None = None) -
     _atomic_write_text(
         path, yaml.safe_dump(list(merged.values()), sort_keys=False, allow_unicode=True)
     )
-    osh.info(f"Wrote {len(merged)} cached hardware entry(ies):\n\t{path}")
+    logger.info(f"Wrote {len(merged)} cached hardware entry(ies):\n\t{path}")
     return path

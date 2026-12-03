@@ -15,6 +15,8 @@ The standards that apply to every function and class in this codebase:
 
 - NumPy-style docstrings (Parameters, Returns, Raises, Examples) on every function and class, including private ones.
 - Full typing on every signature (`from __future__ import annotations`; no bare `Any` unless genuinely unavoidable).
+- Modern typing syntax: `list[dict]`, never `typing.List`; `str | None`, never `Optional[str]` (ruff `UP006`/`UP007`/`UP035`/`UP045`).
+- `logger = logging.getLogger(__name__)` at the top of every module that logs; logging is configured once, in the CLI entry point, never in a library module.
 - Comments explain why, not what.
 - `EXAMPLES.md` with one runnable recipe per public command, tested in CI.
 - `requirements.txt` (runtime only) and `requirements-dev.txt` (pytest, ruff, mypy); dev packages never leak into the runtime install.

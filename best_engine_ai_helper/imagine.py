@@ -45,10 +45,11 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import importlib
+import logging
 import math
 from typing import Any
 
-import os_helper as osh
+logger = logging.getLogger(__name__)
 
 #: Name of the upstream runtime, spelled once.
 PACKAGE = "diffusers"
@@ -233,7 +234,7 @@ def native_size(entry: dict[str, Any]) -> tuple[int, int]:
         try:
             return int(width), int(height)
         except ValueError:
-            osh.debug(f"Unparseable native_size {raw!r} on {entry.get('id', '?')}.")
+            logger.debug(f"Unparseable native_size {raw!r} on {entry.get('id', '?')}.")
     return 1024, 1024
 
 
@@ -302,7 +303,9 @@ def bytes_per_param(entry: dict[str, Any], dtype: str | None = None) -> float:
     """
     name = str(dtype or entry.get("dtype") or _DEFAULT_DTYPE).strip().lower()
     if name not in _BYTES_PER_PARAM:
-        osh.debug(f"Unknown dtype {name!r} on {entry.get('id', '?')}; assuming {_DEFAULT_DTYPE}.")
+        logger.debug(
+            f"Unknown dtype {name!r} on {entry.get('id', '?')}; assuming {_DEFAULT_DTYPE}."
+        )
         name = _DEFAULT_DTYPE
     return _BYTES_PER_PARAM[name]
 
@@ -517,7 +520,7 @@ def available() -> bool:
             importlib.import_module(PACKAGE)
             _AVAILABLE = True
         except Exception as exc:  # noqa: BLE001 — any import failure means unusable
-            osh.debug(f"The {PACKAGE} runtime cannot be imported here: {exc!r}")
+            logger.debug(f"The {PACKAGE} runtime cannot be imported here: {exc!r}")
             _AVAILABLE = False
     return _AVAILABLE
 
@@ -765,7 +768,7 @@ def pick(plans: list[dict[str, Any]]) -> dict[str, Any] | None:
         if rate
         else "at a rate this machine's memory bandwidth is not known well enough to estimate"
     )
-    osh.warning(
+    logger.warning(
         f"No image model on this machine clears the {COMFORT_SECONDS_PER_IMAGE:.0f} s "
         f"per image mark; offering the quickest, {fastest['model']} {pace}."
     )
@@ -832,7 +835,7 @@ def load(
         "bf16": torch.bfloat16,
     }.get(str(dtype or "").strip().lower(), torch.float16 if accelerated else torch.float32)
 
-    osh.info(
+    logger.info(
         f"Loading image pipeline {model} (dtype={torch_dtype}, offload={offload}, "
         f"accelerated={accelerated})."
     )

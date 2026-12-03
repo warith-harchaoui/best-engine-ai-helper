@@ -103,6 +103,8 @@ from typing import Any, cast
 
 import os_helper as osh
 
+logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
 # Environment resolution
 # ---------------------------------------------------------------------------
@@ -178,7 +180,7 @@ def _emit(event: dict[str, Any]) -> None:
         try:
             fn(event)
         except Exception as exc:  # noqa: BLE001 — observability must not break inference
-            osh.warning(f"LLM observer raised, ignoring: {exc!r}")
+            logger.warning(f"LLM observer raised, ignoring: {exc!r}")
 
 
 def _backend() -> str:
@@ -314,7 +316,7 @@ def _cloud_api_key(engine_dict: dict[str, Any] | None) -> str:
         # No key found is already a normal outcome here, reported as "". An
         # unreadable store is the same outcome with a different cause, so it
         # gets the same answer and a line in the log.
-        osh.debug(f"Keychain lookup for {env_name} failed ({exc!r}); treating as no key.")
+        logger.debug(f"Keychain lookup for {env_name} failed ({exc!r}); treating as no key.")
         return ""
 
 
@@ -537,12 +539,12 @@ def _chat_ollama(
         resp.raise_for_status()
     except requests.RequestException as exc:
         message = _ollama_failure(url, model, exc)
-        osh.error(f"Ollama request failed:\n\t{url}\n\t{message}")
+        logger.error(f"Ollama request failed:\n\t{url}\n\t{message}")
         raise RuntimeError(message) from exc
 
     data = resp.json()
     if "response" not in data:
-        osh.error(f"Ollama response missing 'response' field: {data!r}")
+        logger.error(f"Ollama response missing 'response' field: {data!r}")
         raise RuntimeError(f"Ollama response missing 'response' field: {data!r}")
     # `eval_duration` is the decode phase alone, in nanoseconds, as timed by the
     # daemon. Kept separate from the caller's wall clock on purpose: wall time
@@ -650,7 +652,7 @@ def _chat_airllm(
 
     key = model
     if key not in _STREAMED:
-        osh.info(f"First streaming call for {model}: loading and splitting layers.")
+        logger.info(f"First streaming call for {model}: loading and splitting layers.")
         _STREAMED[key] = _offload.load(model)
     text = _offload.generate(
         f"{system}\n\n{prompt}" if system else prompt,
@@ -762,14 +764,14 @@ def _chat_openai(
         resp = requests.post(url, json=payload, headers=headers, timeout=_timeout())
         resp.raise_for_status()
     except requests.RequestException as exc:
-        osh.error(f"OpenAI-compat request failed:\n\t{url}\n\t{exc}")
+        logger.error(f"OpenAI-compat request failed:\n\t{url}\n\t{exc}")
         raise RuntimeError(f"OpenAI-compat request to {url} failed: {exc}") from exc
 
     data = resp.json()
     try:
         text = str(data["choices"][0]["message"]["content"])
     except (KeyError, IndexError) as exc:
-        osh.error(f"Malformed completion response: {data!r}")
+        logger.error(f"Malformed completion response: {data!r}")
         raise RuntimeError(f"Malformed completion response: {data!r}") from exc
 
     usage_obj = data.get("usage") or {}
@@ -992,14 +994,14 @@ def _chat_anthropic(
         resp = requests.post(url, json=payload, headers=headers, timeout=_timeout())
         resp.raise_for_status()
     except requests.RequestException as exc:
-        osh.error(f"Anthropic request failed:\n\t{url}\n\t{exc}")
+        logger.error(f"Anthropic request failed:\n\t{url}\n\t{exc}")
         raise RuntimeError(f"Anthropic request to {url} failed: {exc}") from exc
 
     data = resp.json()
     try:
         text = str(data["content"][0]["text"])
     except (KeyError, IndexError) as exc:
-        osh.error(f"Malformed Anthropic response: {data!r}")
+        logger.error(f"Malformed Anthropic response: {data!r}")
         raise RuntimeError(f"Malformed Anthropic response: {data!r}") from exc
 
     usage_obj = data.get("usage") or {}
@@ -1092,14 +1094,14 @@ def _chat_gemini(
         resp = requests.post(url, json=payload, params={"key": api_key or ""}, timeout=_timeout())
         resp.raise_for_status()
     except requests.RequestException as exc:
-        osh.error(f"Gemini request failed:\n\t{url}\n\t{exc}")
+        logger.error(f"Gemini request failed:\n\t{url}\n\t{exc}")
         raise RuntimeError(f"Gemini request to {url} failed: {exc}") from exc
 
     data = resp.json()
     try:
         text = str(data["candidates"][0]["content"]["parts"][0]["text"])
     except (KeyError, IndexError) as exc:
-        osh.error(f"Malformed Gemini response: {data!r}")
+        logger.error(f"Malformed Gemini response: {data!r}")
         raise RuntimeError(f"Malformed Gemini response: {data!r}") from exc
 
     usage_obj = data.get("usageMetadata") or {}
@@ -1515,7 +1517,7 @@ def chat(
 
                 send_prompt, restore_map = _privacy.pseudonymize(prompt, fallback_eng)
             else:
-                osh.warning(
+                logger.warning(
                     "pseudonymize=True but this engine has no local fallback to "
                     "scrub with; sending the prompt unscrubbed"
                 )
@@ -1532,7 +1534,7 @@ def chat(
             for img in images or []:
                 _safety.check_image(img, direction="outbound")
 
-        osh.info(
+        logger.info(
             f"chat via {backend}: model={resolved_model}, "
             f"images={len(images) if images else 0}, json={json_mode}, attempt={attempt}"
         )
@@ -1566,7 +1568,9 @@ def chat(
                 try:
                     import wallet_helper as _wh
                 except ImportError:
-                    osh.warning("cache=True but wallet-helper is not installed; running uncached")
+                    logger.warning(
+                        "cache=True but wallet-helper is not installed; running uncached"
+                    )
                     raw, usage = _run()
                 else:
                     payload = _cache_key_payload(
@@ -1645,7 +1649,7 @@ def chat(
                 return cast(dict[str, Any], json.loads(raw))
             except json.JSONDecodeError:
                 # Return raw string rather than crashing; caller can inspect
-                osh.warning(
+                logger.warning(
                     "Requested JSON mode but response was not valid JSON; returning raw text"
                 )
                 return raw
@@ -1825,7 +1829,7 @@ def chat_stream(
         response.raise_for_status()
     except requests.RequestException as exc:
         message = _ollama_failure(url, resolved_model, exc)
-        osh.error(f"Ollama streaming request failed:\n\t{url}\n\t{message}")
+        logger.error(f"Ollama streaming request failed:\n\t{url}\n\t{message}")
         # A failed stream is still a call that happened, and the ledger is only
         # worth consulting if it records the failures too.
         _emit(
@@ -1884,7 +1888,7 @@ def chat_stream(
         try:
             response.close()
         except Exception as exc:  # noqa: BLE001 — nothing left to salvage here
-            osh.debug(f"Could not close the streaming response: {exc!r}")
+            logger.debug(f"Could not close the streaming response: {exc!r}")
 
         # 2. Record the call. `chat` emits for every request, and the ledger is
         #    what `activity` and /api/activity report -- a user who streams all
@@ -1981,7 +1985,7 @@ def embed(text: str, model: str | None = None) -> list[float]:
 
     backend = _backend()
     if backend != "ollama":
-        osh.error(f"embed() unsupported on backend {backend!r} (ollama only)")
+        logger.error(f"embed() unsupported on backend {backend!r} (ollama only)")
         raise NotImplementedError(
             f"embed() is only supported with the 'ollama' backend; current backend is {backend!r}."
         )
@@ -1995,11 +1999,11 @@ def embed(text: str, model: str | None = None) -> list[float]:
         resp = requests.post(url, json=payload, timeout=120)
         resp.raise_for_status()
     except requests.RequestException as exc:
-        osh.error(f"Ollama embed request failed:\n\t{url}\n\t{exc}")
+        logger.error(f"Ollama embed request failed:\n\t{url}\n\t{exc}")
         raise RuntimeError(f"Ollama embed request to {url} failed: {exc}") from exc
 
     data = resp.json()
     if "embedding" not in data:
-        osh.error(f"Ollama embed response missing 'embedding' field: {data!r}")
+        logger.error(f"Ollama embed response missing 'embedding' field: {data!r}")
         raise RuntimeError(f"Ollama embed response missing 'embedding' field: {data!r}")
     return list(data["embedding"])

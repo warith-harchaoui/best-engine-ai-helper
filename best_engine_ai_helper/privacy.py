@@ -26,10 +26,11 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
-import os_helper as osh
+logger = logging.getLogger(__name__)
 
 # Schema the local LLM must fill: each detected span, its type, and a realistic
 # same-type / same-locale surrogate to stand in for it.
@@ -154,7 +155,7 @@ def pseudonymize(
         mapping[surrogate] = original
         scrubbed = _replace_word(scrubbed, original, surrogate)
 
-    osh.info(f"pseudonymize: {len(mapping)} entities substituted")
+    logger.info(f"pseudonymize: {len(mapping)} entities substituted")
     return scrubbed, mapping
 
 
@@ -182,7 +183,7 @@ def augment_with_presidio(text: str, entities: list[dict[str, Any]]) -> list[dic
     try:
         from presidio_analyzer import AnalyzerEngine  # noqa: F401
     except ImportError:
-        osh.warning(
+        logger.warning(
             "augment_with_presidio needs the 'cloud' extra "
             "(pip install 'best-engine-ai-helper[cloud]'); returning entities unchanged."
         )

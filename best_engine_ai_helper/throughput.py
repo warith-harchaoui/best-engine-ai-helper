@@ -49,6 +49,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import functools
+import logging
 import os
 import tempfile
 from collections.abc import Callable
@@ -58,6 +59,8 @@ from typing import Any
 
 import os_helper as osh
 import yaml
+
+logger = logging.getLogger(__name__)
 
 #: User-writable runtime directory, shared with the catalog cache.
 _USER_DIR = Path.home() / ".best-engine-ai-helper"
@@ -223,7 +226,7 @@ class Meter:
             return None
 
         if self.tokens < MIN_TOKENS_FOR_CONFIDENCE:
-            osh.info(
+            logger.info(
                 f"Throughput sample of {self.tokens} token(s) is below the "
                 f"{MIN_TOKENS_FOR_CONFIDENCE}-token confidence floor; not reporting it."
             )
@@ -263,10 +266,10 @@ def load_measurements(store_path: Path | None = None) -> dict[str, dict[str, Any
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001 — a corrupt cache is not fatal
-        osh.warning(f"Could not read throughput store, ignoring it:\n\t{path}\n\t{exc}")
+        logger.warning(f"Could not read throughput store, ignoring it:\n\t{path}\n\t{exc}")
         return {}
     if not isinstance(data, dict):
-        osh.warning(f"Throughput store is not a mapping, ignoring it:\n\t{path}")
+        logger.warning(f"Throughput store is not a mapping, ignoring it:\n\t{path}")
         return {}
     return {str(k): v for k, v in data.items() if isinstance(v, dict)}
 
@@ -348,7 +351,7 @@ def record(
             and isinstance(new, (int, float))
             and float(old) > float(new)
         ):
-            osh.info(
+            logger.info(
                 f"Keeping the faster earlier measurement for {key}: "
                 f"{old} tok/s over {new} tok/s. A slower sample usually means the "
                 "machine was busy, not that the model got slower; pass replace=True "
@@ -631,7 +634,7 @@ def calibration_factor(
 
     factor = _median(ratios)
     if not _MIN_CALIBRATION <= factor <= _MAX_CALIBRATION:
-        osh.warning(
+        logger.warning(
             f"Ignoring a throughput calibration factor of {factor:.2f} on {target}: "
             f"outside [{_MIN_CALIBRATION}, {_MAX_CALIBRATION}], so the catalog "
             "footprint or the measurement is more likely wrong than the hardware."

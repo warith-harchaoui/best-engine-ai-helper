@@ -22,12 +22,13 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import io
+import logging
 from collections.abc import Callable
 from typing import Any
 
-import os_helper as osh
-
 from . import i18n
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Reference fixture
@@ -117,7 +118,7 @@ def validate(llm_chat: Callable[..., Any]) -> bool:
     >>> validate(mock_chat)
     True
     """
-    osh.info("Running VLM eyeball gate against the reference fixture")
+    logger.info("Running VLM eyeball gate against the reference fixture")
     png = _make_fixture_png()
 
     # Step 1: ask the VLM to critique the fixture
@@ -146,12 +147,12 @@ def validate(llm_chat: Callable[..., Any]) -> bool:
         try:
             verdict = json.loads(str(raw))
         except Exception:
-            osh.warning("VLM gate FAILED: verdict was not valid JSON")
+            logger.warning("VLM gate FAILED: verdict was not valid JSON")
             return False
 
     passed = bool(verdict.get("pass", False))
     if passed:
-        osh.info(f"VLM gate PASSED: {verdict.get('reason', '')}")
+        logger.info(f"VLM gate PASSED: {verdict.get('reason', '')}")
     else:
-        osh.warning(f"VLM gate FAILED: {verdict.get('reason', 'no defect identified')}")
+        logger.warning(f"VLM gate FAILED: {verdict.get('reason', 'no defect identified')}")
     return passed

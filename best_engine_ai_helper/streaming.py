@@ -80,11 +80,12 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import json
+import logging
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-import os_helper as osh
+logger = logging.getLogger(__name__)
 
 #: Filenames that carry a safetensors tensor index, in the order they are tried.
 _INDEX_NAMES = ("model.safetensors.index.json",)
@@ -188,7 +189,9 @@ def resolve_checkpoint(model: str, *, hf_token: str | None = None) -> Path:
 
     from huggingface_hub import snapshot_download
 
-    osh.info(f"Resolving {model} from the Hugging Face Hub (weights are cached after the first).")
+    logger.info(
+        f"Resolving {model} from the Hugging Face Hub (weights are cached after the first)."
+    )
     return Path(
         snapshot_download(
             model,
@@ -353,7 +356,7 @@ class StreamedModel:
                 self.checkpoint, trust_remote_code=trust_remote_code
             )
         except Exception as exc:  # noqa: BLE001 — weights without a tokenizer
-            osh.debug(f"{model} carries no loadable tokenizer: {exc!r}")
+            logger.debug(f"{model} carries no loadable tokenizer: {exc!r}")
             self.tokenizer = None
 
         # include_buffers=False on purpose: a non-persistent buffer such as
@@ -409,7 +412,7 @@ class StreamedModel:
                 self.checkpoint, trust_remote_code=trust_remote_code
             )
         except Exception as exc:  # noqa: BLE001 — not every repository ships one
-            osh.debug(f"{self.repo} ships no generation_config.json, keeping defaults: {exc!r}")
+            logger.debug(f"{self.repo} ships no generation_config.json, keeping defaults: {exc!r}")
 
     # -- setup ----------------------------------------------------------------
 
@@ -484,7 +487,7 @@ class StreamedModel:
             if len(matches) != 1:
                 continue
             source = matches[0]
-            osh.info(f"Checkpoint names {source!r} what this model calls {name!r}; mapping it.")
+            logger.info(f"Checkpoint names {source!r} what this model calls {name!r}; mapping it.")
             value = _read_tensors(self.index, [source])[source]
             _place(self.model, name, value, self.device, self.dtype)
             spare.remove(source)
@@ -524,7 +527,7 @@ class StreamedModel:
                 try:
                     _place(self.model, name, buffer.to(self.device), self.device, buffer.dtype)
                 except Exception as exc:  # noqa: BLE001 — a buffer that will not move is a warning
-                    osh.debug(f"Computed buffer {name!r} stayed on {buffer.device}: {exc!r}")
+                    logger.debug(f"Computed buffer {name!r} stayed on {buffer.device}: {exc!r}")
 
     def _install_hooks(self) -> None:
         """Hang the load/free pair on every streamed decoder layer."""
@@ -669,7 +672,7 @@ def _place(model: Any, name: str, value: Any, device: str, dtype: Any) -> bool:
     try:
         set_module_tensor_to_device(model, name, device, value=value, dtype=dtype)
     except (KeyError, AttributeError, ValueError) as exc:
-        osh.debug(f"Checkpoint tensor {name!r} has no place in this model, skipped: {exc!r}")
+        logger.debug(f"Checkpoint tensor {name!r} has no place in this model, skipped: {exc!r}")
         return False
     return True
 

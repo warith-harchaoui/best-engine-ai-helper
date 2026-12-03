@@ -40,11 +40,13 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
-import os_helper as osh
 import requests
+
+logger = logging.getLogger(__name__)
 
 #: The official library index. No API is published, so this reads the page.
 LIBRARY_URL = "https://ollama.com/library"
@@ -200,7 +202,7 @@ def fetch_library(
     response = client.get(LIBRARY_URL, timeout=timeout, headers={"User-Agent": _USER_AGENT})
     response.raise_for_status()
     families = parse_library(response.text)
-    osh.info(f"Ollama library: {len(families)} families at {LIBRARY_URL}")
+    logger.info(f"Ollama library: {len(families)} families at {LIBRARY_URL}")
     return families[:limit] if limit else families
 
 

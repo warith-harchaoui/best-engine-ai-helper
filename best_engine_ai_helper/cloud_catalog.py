@@ -23,6 +23,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Literal
 
@@ -30,6 +31,8 @@ import os_helper as osh
 import yaml
 
 from .score import resolve_benchmark
+
+logger = logging.getLogger(__name__)
 
 # pricing.yaml sits next to pyproject.toml, same convention as models.yaml /
 # hardware.yaml / usages.yaml (see catalog.py) and observe.py's _PRICING_PATH.
@@ -117,9 +120,9 @@ def load_cloud_catalog(path: Path | None = None) -> list[dict[str, Any]]:
     catalog_path = path if path is not None else _PRICING_PATH
     if not osh.file_exists(str(catalog_path)):
         if path is not None:
-            osh.error(f"Cloud catalog not found:\n\t{catalog_path}")
+            logger.error(f"Cloud catalog not found:\n\t{catalog_path}")
             raise FileNotFoundError(f"Cloud catalog not found: {catalog_path}")
-        osh.warning(f"No pricing.yaml found:\n\t{catalog_path}\n\tCloud auto-pick disabled.")
+        logger.warning(f"No pricing.yaml found:\n\t{catalog_path}\n\tCloud auto-pick disabled.")
         return []
 
     data = yaml.safe_load(catalog_path.read_text(encoding="utf-8")) or {}
@@ -132,7 +135,7 @@ def load_cloud_catalog(path: Path | None = None) -> list[dict[str, Any]]:
     # deleting the cache returns you to the seed.
     cached = _read_models(_CLOUD_CACHE_PATH) if path is None else {}
     if cached:
-        osh.info(f"Overlaying {len(cached)} cached cloud entry(ies):\n\t{_CLOUD_CACHE_PATH}")
+        logger.info(f"Overlaying {len(cached)} cached cloud entry(ies):\n\t{_CLOUD_CACHE_PATH}")
 
     entries = []
     for model_id, spec in models.items():
@@ -155,7 +158,7 @@ def load_cloud_catalog(path: Path | None = None) -> list[dict[str, Any]]:
             continue
         entry = {"id": model_id, **spec}
         if not _rankable(entry):
-            osh.warning(
+            logger.warning(
                 f"Ignoring cached cloud entry with no price or no score:\n\t{model_id}\n\t"
                 "rank_cloud would rate it worst on both axes, which says more about "
                 "the gap in the entry than about the model."
@@ -163,7 +166,7 @@ def load_cloud_catalog(path: Path | None = None) -> list[dict[str, Any]]:
             continue
         entries.append(entry)
 
-    osh.info(f"Loaded {len(entries)} cloud model(s) from:\n\t{catalog_path}")
+    logger.info(f"Loaded {len(entries)} cloud model(s) from:\n\t{catalog_path}")
     _warn_if_stale_once()
     return entries
 
@@ -279,7 +282,7 @@ def _read_models(path: Path) -> dict[str, dict[str, Any]]:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except Exception as exc:  # noqa: BLE001 — a corrupt cache must not break resolution
-        osh.warning(f"Ignoring unreadable cloud price file:\n\t{path}\n\t{exc}")
+        logger.warning(f"Ignoring unreadable cloud price file:\n\t{path}\n\t{exc}")
         return {}
     models = data.get("models") or {}
     return models if isinstance(models, dict) else {}
@@ -299,7 +302,7 @@ def _warn_if_stale_once() -> None:
     _WARNED_STALE = True
     note = staleness_note()
     if note:
-        osh.warning(note)
+        logger.warning(note)
 
 
 def reprice(
@@ -545,7 +548,7 @@ def write_cloud_cache(entries: list[dict[str, Any]], cache_path: Path | None = N
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"models": {str(e["id"]): {k: v for k, v in e.items() if k != "id"} for e in entries}}
     path.write_text(yaml.safe_dump(payload, sort_keys=True, allow_unicode=True), encoding="utf-8")
-    osh.info(f"Wrote {len(entries)} repriced cloud model(s):\n\t{path}")
+    logger.info(f"Wrote {len(entries)} repriced cloud model(s):\n\t{path}")
     return path
 
 
@@ -796,7 +799,7 @@ def rank_cloud(
         str(e.get("id") or "?") for e, p in zip(candidates, prices, strict=True) if p is None
     ]
     if unpriced:
-        osh.warning(
+        logger.warning(
             "No price for "
             + ", ".join(sorted(unpriced))
             + "; ranked as the most expensive option rather than as free, so an "
@@ -808,7 +811,7 @@ def rank_cloud(
     ]
     if unscored:
         axis = application or ("vision" if kind == "vlm" else "general")
-        osh.warning(
+        logger.warning(
             "No benchmark on the "
             + axis
             + " axis for "

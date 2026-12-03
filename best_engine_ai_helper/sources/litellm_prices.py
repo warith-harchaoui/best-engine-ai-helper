@@ -33,10 +33,12 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
-import os_helper as osh
 import requests
+
+logger = logging.getLogger(__name__)
 
 #: The table itself. Raw rather than the API so a refresh needs no token and no
 #: dependency on LiteLLM the package.
@@ -218,7 +220,7 @@ def fetch_cloud_prices(timeout: float = 30.0, url: str | None = None) -> list[di
     from ..catalog import _today
 
     source = url or PRICES_URL
-    osh.info(f"Fetching paid-model prices from:\n\t{source}")
+    logger.info(f"Fetching paid-model prices from:\n\t{source}")
     response = requests.get(source, timeout=timeout)
     response.raise_for_status()
     table = response.json()
@@ -232,5 +234,5 @@ def fetch_cloud_prices(timeout: float = 30.0, url: str | None = None) -> list[di
         if (entry := normalize_price_entry(str(key), spec, stamp)) is not None
     ]
     entries.sort(key=lambda e: (str(e["provider"]), str(e["id"])))
-    osh.info(f"{len(entries)} paid model(s) usable from {len(table)} table rows.")
+    logger.info(f"{len(entries)} paid model(s) usable from {len(table)} table rows.")
     return entries

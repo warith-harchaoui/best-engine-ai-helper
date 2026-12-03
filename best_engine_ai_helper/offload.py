@@ -71,11 +71,12 @@ from __future__ import annotations
 import contextlib
 import importlib
 import io
+import logging
 import math
 import os
 from typing import Any, Literal
 
-import os_helper as osh
+logger = logging.getLogger(__name__)
 
 #: What the runtime is built out of. Not a third-party streaming package any
 #: more: :mod:`best_engine_ai_helper.streaming` is this project's own, and
@@ -405,7 +406,7 @@ def layer_count(entry: dict[str, Any]) -> tuple[int | None, bool]:
         return int(declared), False
 
     if entry.get("moe"):
-        osh.debug(
+        logger.debug(
             f"{entry.get('id', '?')} is a mixture-of-experts model and declares no "
             "`layers`; depth cannot be interpolated from its parameter count."
         )
@@ -457,7 +458,9 @@ def bytes_per_param(entry: dict[str, Any]) -> float:
     """
     dtype = str(entry.get("dtype") or _DEFAULT_DTYPE).strip().lower()
     if dtype not in _BYTES_PER_PARAM:
-        osh.debug(f"Unknown dtype {dtype!r} on {entry.get('id', '?')}; assuming {_DEFAULT_DTYPE}.")
+        logger.debug(
+            f"Unknown dtype {dtype!r} on {entry.get('id', '?')}; assuming {_DEFAULT_DTYPE}."
+        )
         dtype = _DEFAULT_DTYPE
     return _BYTES_PER_PARAM[dtype]
 
@@ -869,7 +872,7 @@ def generation_time(
     delivered = new_tokens * batch
     prompt_is_free = prompt_tokens <= _PREFILL_IO_BOUND_TOKENS
     if not prompt_is_free:
-        osh.warning(
+        logger.warning(
             f"A {prompt_tokens}-token prompt is past the point where one streamed "
             f"pass stays bound by the disk ({_PREFILL_IO_BOUND_TOKENS} tokens): the "
             "per-layer compute starts to matter, so the first pass takes longer than "
@@ -1070,10 +1073,10 @@ def available() -> bool:
                 importlib.import_module("safetensors")
             _AVAILABLE = True
         except Exception as exc:  # noqa: BLE001 — any import failure means unusable
-            osh.debug(f"The streaming runtime cannot be imported here: {exc!r}")
+            logger.debug(f"The streaming runtime cannot be imported here: {exc!r}")
             _AVAILABLE = False
         if noise.getvalue().strip():
-            osh.debug(f"Importing the streaming runtime printed: {noise.getvalue().strip()!r}")
+            logger.debug(f"Importing the streaming runtime printed: {noise.getvalue().strip()!r}")
     return _AVAILABLE
 
 
@@ -1665,7 +1668,7 @@ def rank(
                 new_tokens=new_tokens,
             )
             if serial["fits"]:
-                osh.debug(
+                logger.debug(
                     f"{entry.get('id', '?')} does not fit with prefetching "
                     f"({row['resident_gb']} GB) but does without it "
                     f"({serial['resident_gb']} GB); offering the serial plan."
@@ -1749,7 +1752,7 @@ def pick(plans: list[dict[str, Any]]) -> dict[str, Any] | None:
     if usable:
         return max(usable, key=lambda p: (p.get("score") or 0.0, p["size_b"]))
     fastest = max(eligible, key=lambda p: p["est_tokens_per_s"] or 0.0)
-    osh.warning(
+    logger.warning(
         "No streaming candidate clears the "
         f"{COMFORT_TPS_STREAMING} tok/s batch floor on this machine; offering the "
         f"least slow, {fastest['model']} at {fastest['seconds_per_token']} s/token."
@@ -2080,7 +2083,7 @@ def load(
             "loaded."
         ) from exc
 
-    osh.info(
+    logger.info(
         f"Loading {model} through layer streaming "
         f"(prefetching={prefetching}, max_seq_len={max_seq_len})."
     )

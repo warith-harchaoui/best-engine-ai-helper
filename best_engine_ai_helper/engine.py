@@ -32,16 +32,18 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from pathlib import Path
 from typing import Any, Literal, cast
 from urllib.parse import urlparse
 
-import os_helper as osh
 import yaml
 
 from .score import COMFORT_TPS, MAX_HEADROOM
+
+logger = logging.getLogger(__name__)
 
 # Canonical filenames for the two contract files. Consumers may override, but
 # these are the suite default so every repo looks the same.
@@ -125,7 +127,7 @@ def _kinds_from_brief(kind: str) -> list[Literal["llm", "vlm"]]:
         return ["llm", "vlm"]
     if k in ("llm", "vlm"):
         return [cast(Literal["llm", "vlm"], k)]
-    osh.warning(f"Unknown brief kind {kind!r}; defaulting to both llm and vlm.")
+    logger.warning(f"Unknown brief kind {kind!r}; defaulting to both llm and vlm.")
     return ["llm", "vlm"]
 
 
@@ -248,7 +250,7 @@ def resolve(
             cloud_catalog=cloud_catalog,
         )
     if mode != "local":
-        osh.warning(f"Unknown brief mode {mode!r}; treating as 'local'.")
+        logger.warning(f"Unknown brief mode {mode!r}; treating as 'local'.")
     return _resolve_local(
         spec,
         backend=backend,
@@ -311,7 +313,7 @@ def _resolve_local(
         # Unresolved is a warning here, never an exception: an empty catalog
         # already leaves each kind null rather than raising deep inside the
         # picker, and a catalog emptied by this filter is the same situation.
-        osh.warning(
+        logger.warning(
             f"No catalog entry can be served by {backend}: every candidate comes from "
             "a source that names models by slug rather than by pull tag. Run "
             "`best-engine-ai-helper catalog update`, or resolve for another backend."
@@ -382,7 +384,7 @@ def _resolve_local(
     for kind in kinds:
         chosen = (report.get("recommendations", {}).get(kind) or {}).get("chosen")
         if not chosen:
-            osh.warning(f"No {kind} model could be resolved for this machine.")
+            logger.warning(f"No {kind} model could be resolved for this machine.")
             engine[kind] = None
             continue
         # Ollama uses the pull tag; vLLM uses the HuggingFace id when known.
@@ -391,7 +393,7 @@ def _resolve_local(
         else:
             model = chosen.get("vllm_id") or chosen["id"]
             if not chosen.get("vllm_id"):
-                osh.warning(
+                logger.warning(
                     f"{kind} model {chosen['id']} has no vLLM HuggingFace id; "
                     f"the serve command uses the raw tag and may need adjusting."
                 )
@@ -417,7 +419,7 @@ def _resolve_local(
             engine[kind]["available"] = ready
             if not ready:
                 engine[kind]["pull"] = f"ollama pull {model}"
-                osh.warning(
+                logger.warning(
                     f"{kind} model {model} is not on this Ollama daemon yet: "
                     f"run `ollama pull {model}` before the first call."
                 )
@@ -473,7 +475,7 @@ def _resolve_local(
                 # (Ollama for the LLM, streaming for the VLM) says exactly
                 # that. `model_for` reads the per-kind value first.
                 engine[kind] = section
-                osh.warning(
+                logger.warning(
                     f"No {kind} model fits this machine, so {kind} fell back to layer "
                     f"streaming: {section['model']} at ~{section.get('seconds_per_token')} "
                     "s/token. This is a batch-grade speed, not an interactive one."
@@ -486,7 +488,7 @@ def _resolve_local(
             # of a change.
             engine["lightweight"]["rescued"] = rescued
             if not rescued:
-                osh.warning(
+                logger.warning(
                     "Layer streaming was activated but rescued nothing: no catalog "
                     "entry fits both one resident layer and the disk its checkpoint "
                     "split needs on this machine."
@@ -560,7 +562,7 @@ def _resolve_streaming(
     floor = float(min_tps) if min_tps is not None else _offload.COMFORT_TPS_STREAMING
     rows = _catalog.servable_only(catalog, "lightweight")
     if catalog and not rows:
-        osh.warning(
+        logger.warning(
             "No catalog entry can be streamed: layer streaming loads safetensors "
             "from the HuggingFace Hub, and no entry names a repository "
             "(`hf_id`/`vllm_id`). Run `best-engine-ai-helper catalog update`."
@@ -642,7 +644,7 @@ def _resolve_streaming(
                 row["score"] = axis_scores[str(row["catalog_id"])]
         plan = _offload.pick(plans)
         if plan is None:
-            osh.warning(
+            logger.warning(
                 f"No {kind} model can be streamed on this machine: nothing in the "
                 "catalog fits both one resident layer and the disk its checkpoint "
                 "split needs."
@@ -676,9 +678,9 @@ def _resolve_streaming(
             "blockers": plan["blockers"],
         }
         for blocker in plan["blockers"]:
-            osh.warning(f"{kind} streaming candidate {plan['model']}: {blocker}.")
+            logger.warning(f"{kind} streaming candidate {plan['model']}: {blocker}.")
         if spec.get("structured_output") is not False:
-            osh.warning(
+            logger.warning(
                 f"The brief wants schema-constrained output and {kind} resolved to a "
                 "streamed model, which cannot honour one. Schema-driven calls must "
                 "stay on an Ollama model."
@@ -765,7 +767,7 @@ def _auto_pick_cloud(
         if affordable:
             cc = affordable
         else:
-            osh.warning(
+            logger.warning(
                 "mode: cloud auto-pick found no provider with a usable API key, so "
                 "the pick below is advisory: the descriptor names the variable to "
                 "set rather than a model this machine can call today. "
@@ -793,14 +795,14 @@ def _auto_pick_cloud(
         axis = parsed["vlm_application"] if kind == "vlm" else parsed["application"]
         chosen = _cc.pick_cloud(cc, kind, axis, weight, provider=provider)
         if not chosen:
-            osh.warning(
+            logger.warning(
                 f"No cloud {kind} model from provider {provider!r}; reusing "
                 f"the {anchor_kind} pick {anchor['id']!r} for {kind} too."
             )
             chosen = anchor
         picks[kind] = chosen
 
-    osh.info(
+    logger.info(
         f"Auto-picked cloud provider={provider} (quality_vs_cost={weight}): "
         + ", ".join(f"{k}={v['id']}" for k, v in picks.items())
     )
@@ -836,7 +838,7 @@ def _api_key_resolves(api_key_env: str | None) -> bool:
     try:
         return bool(_cloud_api_key({"api_key_env": api_key_env}))
     except Exception as exc:  # noqa: BLE001 — a probe must not break resolution
-        osh.debug(f"Could not check {api_key_env}: {exc!r}")
+        logger.debug(f"Could not check {api_key_env}: {exc!r}")
         return False
 
 
@@ -954,10 +956,10 @@ def _resolve_cloud(
             local_spec, backend="auto", catalog=catalog, hw=hw, compute=compute
         )
     except Exception as exc:  # a missing local model must not break cloud resolution
-        osh.warning(f"Could not resolve a local fallback for the cloud engine: {exc}")
+        logger.warning(f"Could not resolve a local fallback for the cloud engine: {exc}")
         engine["fallback"] = None
 
-    osh.info(f"Resolved cloud engine: provider={provider}, model={log_model} (+ local fallback)")
+    logger.info(f"Resolved cloud engine: provider={provider}, model={log_model} (+ local fallback)")
     return engine
 
 
@@ -997,7 +999,7 @@ def write_engine(engine: dict[str, Any], path: str | Path) -> Path:
     )
     body = yaml.safe_dump(engine, sort_keys=False, allow_unicode=True)
     _atomic_write_text(path, header + body)
-    osh.info(f"Wrote engine descriptor:\n\t{path}")
+    logger.info(f"Wrote engine descriptor:\n\t{path}")
     return path
 
 
@@ -1044,7 +1046,7 @@ def ensure(
     brief_path = directory / brief
 
     if engine_path.is_file():
-        osh.debug(f"Using existing engine file:\n\t{engine_path}")
+        logger.debug(f"Using existing engine file:\n\t{engine_path}")
         return load_engine(engine_path)
 
     if not brief_path.is_file():
@@ -1055,7 +1057,7 @@ def ensure(
             f"--out {engine}"
         )
 
-    osh.info(f"No engine file yet; resolving from brief:\n\t{brief_path}")
+    logger.info(f"No engine file yet; resolving from brief:\n\t{brief_path}")
     resolved = resolve(brief_path, backend=backend, endpoint=endpoint)
     if write:
         write_engine(resolved, engine_path)

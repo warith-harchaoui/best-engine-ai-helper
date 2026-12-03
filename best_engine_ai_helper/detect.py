@@ -26,6 +26,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import mmap
 import os
 import tempfile
@@ -33,6 +34,8 @@ import time
 from typing import Any
 
 import os_helper as osh
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Re-exported raw facts (thin wrappers) — kept as functions in THIS module
@@ -270,7 +273,7 @@ def compute_profile() -> dict[str, Any]:
         # matches how the picker sizes a model against one accelerator's pool.
         name = cards[0]["name"] if cards else None
         if not name:
-            osh.debug(f"{vendor} detected but no GPU name available; throughput unestimated.")
+            logger.debug(f"{vendor} detected but no GPU name available; throughput unestimated.")
         return {
             "accelerator": "gpu-cuda" if vendor == "nvidia" else "gpu-rocm",
             "chip": name,
@@ -332,7 +335,7 @@ def available_memory() -> dict[str, float | None]:
         total = sum(c["vram_gb"] for c in cards if c.get("vram_gb"))
         vram_gb = round(total, 1) if total > 0 else None
 
-    osh.info(
+    logger.info(
         f"Memory detected — unified: {unified_gb} GB, vram: {vram_gb} GB, ram: {ram_gb:.1f} GB"
     )
     return {
@@ -390,7 +393,7 @@ def _running_engines() -> int:
         if resp.ok:
             count += len(resp.json().get("models", []))
     except Exception as exc:  # noqa: BLE001 — Ollama not running is the common case
-        osh.debug(f"Ollama /api/ps unreachable (probably not running): {exc}")
+        logger.debug(f"Ollama /api/ps unreachable (probably not running): {exc}")
 
     try:
         import psutil
@@ -403,7 +406,7 @@ def _running_engines() -> int:
             if "vllm" in cmdline and ("serve" in cmdline or "api_server" in cmdline):
                 count += 1
     except Exception as exc:  # noqa: BLE001 — process enumeration must not break detection
-        osh.debug(f"vLLM process scan failed: {exc}")
+        logger.debug(f"vLLM process scan failed: {exc}")
 
     return count
 
@@ -465,7 +468,7 @@ def server_load() -> dict[str, Any]:
         "disk_percent_used": info["disk"]["percent_used"],
         "running_engines": _running_engines(),
     }
-    osh.info(
+    logger.info(
         f"Server load — RAM free: {load['available_ram_gb']} GB, "
         f"CPU: {load['cpu_percent']}%, GPU: {load['gpu_percent']}%, "
         f"disk free: {load['disk_free_gb']} GB, "
@@ -588,7 +591,7 @@ def _linux_storage_class() -> str:
             return "hdd"
         return "nvme" if whole.startswith("nvme") else "ssd-sata"
     except OSError as exc:
-        osh.debug(f"Linux storage classification failed: {exc}")
+        logger.debug(f"Linux storage classification failed: {exc}")
         return "unknown"
 
 
@@ -634,7 +637,7 @@ def _bypass_cache(fd: int) -> None:
     try:
         fcntl.fcntl(fd, _F_NOCACHE, 1)
     except OSError as exc:  # a filesystem may refuse it; the caller still reads
-        osh.debug(f"F_NOCACHE refused on fd {fd}: {exc}")
+        logger.debug(f"F_NOCACHE refused on fd {fd}: {exc}")
 
 
 def measure_disk_read_gbs(
@@ -676,7 +679,7 @@ def measure_disk_read_gbs(
     """
     system = platform_name()
     if system not in ("darwin", "linux"):
-        osh.debug(f"No cache-bypassing read on {system}; disk bandwidth not measured.")
+        logger.debug(f"No cache-bypassing read on {system}; disk bandwidth not measured.")
         return None
 
     chunks = max(1, total_bytes // _PROBE_CHUNK_BYTES)
@@ -725,13 +728,13 @@ def measure_disk_read_gbs(
         if elapsed <= 0 or read <= 0:
             return None
         gbs = (read / 1e9) / elapsed
-        osh.info(f"Measured sequential disk read: {gbs:.2f} GB/s over {read / 1e6:.0f} MB.")
+        logger.info(f"Measured sequential disk read: {gbs:.2f} GB/s over {read / 1e6:.0f} MB.")
         return round(gbs, 2)
     except (OSError, ValueError) as exc:
         # O_DIRECT is refused by tmpfs, overlayfs and most network mounts, and
         # the alignment rules are strict -- a failure here means "cannot
         # measure", never "slow disk".
-        osh.debug(f"Disk read measurement unavailable: {exc}")
+        logger.debug(f"Disk read measurement unavailable: {exc}")
         return None
     finally:
         if path:
@@ -798,6 +801,6 @@ def disk_profile(measure: bool = False, directory: str | None = None) -> dict[st
     try:
         free_gb = float(osh.hardware_info()["disk"]["free_gb"])
     except (KeyError, TypeError, ValueError) as exc:
-        osh.debug(f"Free-space probe failed: {exc}")
+        logger.debug(f"Free-space probe failed: {exc}")
 
     return {"storage": storage, "read_gbs": read_gbs, "basis": basis, "free_gb": free_gb}
