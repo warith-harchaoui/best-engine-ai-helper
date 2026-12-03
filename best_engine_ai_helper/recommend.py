@@ -35,6 +35,7 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -55,6 +56,8 @@ from .score import (
     estimated_tokens_per_second,
     rank,
 )
+
+logger = logging.getLogger(__name__)
 
 # A candidate scoring within this many benchmark points of the strongest allowed
 # model is "good enough". Among that band we pick the LEANEST/fastest model, not
@@ -152,7 +155,7 @@ def parse_task(task: str | None) -> dict[str, Any]:
     stripped = (task or "").strip()
     language: str | None = None
     if not stripped:
-        osh.warning(
+        logger.warning(
             "recommend: no task description provided; falling back to a generic "
             "text-assistant profile. Pass a clear task description — activity "
             "and cost monitoring cannot attribute this call to a job without one."
@@ -160,7 +163,7 @@ def parse_task(task: str | None) -> dict[str, Any]:
     else:
         language = _detect_language(stripped)
         if language is None:
-            osh.warning(
+            logger.warning(
                 f"recommend: task description {stripped!r} has no detectable "
                 "language (symbols/digits only?) — this does not look like a "
                 "clean description; activity/cost monitoring works best with "
@@ -210,7 +213,7 @@ def _candidate_row(
     heavier FP16 footprint, and a lightweight pick against ONE layer with a
     disk-bound rate (see :func:`score.model_footprint_gb`).
     """
-    from .score import _benchmark_score, model_footprint_gb  # local: internal
+    from .score import _benchmark_score, model_footprint_gb, resolve_benchmark  # local: internal
 
     ram = model_footprint_gb(entry, backend)
     kind = entry.get("kind", "llm")
@@ -243,6 +246,9 @@ def _candidate_row(
         "kind": kind,
         "ram_gb": ram,
         "score": _benchmark_score(entry, kind, axis),
+        # Which leaderboard supplied `score`. Two scores from different boards
+        # are not the same quantity, so the frontier never compares them.
+        "score_axis": (resolve_benchmark(entry, kind, axis) or (None,))[0],
         "fits": fits,
         # False = can't honour structured JSON output, so it is never auto-chosen
         # for the helper's schema-driven tasks (see score.rank).
@@ -261,6 +267,58 @@ def _candidate_row(
         "installed": bool(entry.get("_installed")),
         "notes": entry.get("notes", ""),
     }
+
+
+def _dominates(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Whether candidate ``a`` is at least as good as ``b`` everywhere, better somewhere.
+
+    Three axes: benchmark score (higher), decode speed (higher) and memory
+    footprint (lower). Scores read off different leaderboards are not compared,
+    and a known speed is not compared with an unknown one: neither row can then
+    dominate the other.
+    """
+    if a["score_axis"] != b["score_axis"]:
+        return False
+    ta, tb = a["est_tokens_per_s"], b["est_tokens_per_s"]
+    if (ta is None) != (tb is None):
+        return False
+    no_worse = a["score"] >= b["score"] and a["ram_gb"] <= b["ram_gb"] and (ta is None or ta >= tb)
+    better = a["score"] > b["score"] or a["ram_gb"] < b["ram_gb"] or (ta is not None and ta > tb)
+    return no_worse and better
+
+
+def pareto_frontier(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The fitting candidates no other fitting candidate dominates.
+
+    A single pick hides the trade it made: the leaner model one point below,
+    the faster one three points below. The frontier is every candidate that is
+    the best answer to SOME weighting of quality, speed and memory, so a caller
+    who weighs them differently from :func:`_pick_sufficient` reads its own
+    answer off it rather than re-running the picker. Unscored rows are left
+    out: a model with no benchmark is not on a quality frontier.
+
+    Parameters
+    ----------
+    rows : list[dict[str, Any]]
+        Candidate rows from :func:`_candidate_row`.
+
+    Returns
+    -------
+    list[dict[str, Any]]
+        The non-dominated rows, best score first.
+
+    Examples
+    --------
+    >>> def row(i, score, tps, ram):
+    ...     return {"id": i, "score": score, "score_axis": "general",
+    ...             "est_tokens_per_s": tps, "ram_gb": ram, "fits": True}
+    >>> rows = [row("big", 80, 20, 20), row("moe", 78, 60, 18), row("old", 70, 30, 19)]
+    >>> [r["id"] for r in pareto_frontier(rows)]
+    ['big', 'moe']
+    """
+    pool = [r for r in rows if r["fits"] and r.get("score_axis") is not None]
+    front = [r for r in pool if not any(_dominates(o, r) for o in pool if o is not r)]
+    return sorted(front, key=lambda r: -r["score"])
 
 
 def _pick_sufficient(pool: list[dict[str, Any]], require_structured: bool = True) -> dict[str, Any]:
@@ -386,7 +444,7 @@ def recommend(
     needed_kinds = (
         kinds if kinds is not None else cast(list[Literal["llm", "vlm"]], parsed["kinds"])
     )
-    osh.info(
+    logger.info(
         f"Recommending for task axis '{parsed['application']}' "
         f"(kinds: {', '.join(needed_kinds)}, backend: {backend}); "
         f"memory budget {budget:.1f} GB"
@@ -423,6 +481,10 @@ def recommend(
         ]
         fitting = [r for r in rows if r["fits"]]
         comfortable = [r for r in fitting if r["comfortable"]]
+        frontier = pareto_frontier(rows)
+        on_front = {id(r) for r in frontier}
+        for r in rows:
+            r["pareto"] = id(r) in on_front
         # Prefer models that fit memory AND decode fast enough to be usable; fall
         # back to fitting-but-slow only when nothing is comfortable, then to an
         # over-budget last resort. Within the chosen tier, _pick_sufficient takes
@@ -431,9 +493,9 @@ def recommend(
         pool = comfortable or fitting or rows
         chosen: dict[str, Any] | None = _pick_sufficient(pool, require_structured) if pool else None
         if chosen is None:
-            osh.warning(f"No candidate found for kind '{kind}' on axis '{axis}'")
+            logger.warning(f"No candidate found for kind '{kind}' on axis '{axis}'")
         else:
-            osh.info(
+            logger.info(
                 f"Chosen {kind} on axis '{axis}': {chosen['id']} "
                 f"({chosen['ram_gb']:.1f} GB, {'fits' if chosen['fits'] else 'over budget'})"
             )
@@ -442,7 +504,7 @@ def recommend(
                 # (e.g. a small machine, where the only VLMs that fit are the
                 # Qwen3-VL family). Say so plainly so the caller can warn the user
                 # rather than silently getting empty structured responses.
-                osh.warning(
+                logger.warning(
                     f"Chosen {kind} '{chosen['id']}' does NOT support Ollama structured "
                     "JSON output; schema-driven tasks (intent, critique) will fail on it. "
                     "Pull a structured-capable model or free up memory for one."
@@ -459,7 +521,7 @@ def recommend(
                 # comfortable was available, so the warning is the only place
                 # the distinction still gets made.
                 how = "measured at " if chosen.get("tps_basis") == "measured" else "estimated at ~"
-                osh.warning(
+                logger.warning(
                     f"Chosen {kind} '{chosen['id']}' fits memory but is {how}"
                     f"{chosen['est_tokens_per_s']} tok/s (< {min_tps:.0f} comfortable); "
                     "expect sluggish interactive use — a smaller model would feel faster."
@@ -489,6 +551,9 @@ def recommend(
             "axis": axis,
             "chosen": chosen,
             "lighter_alternative": lighter,
+            # Every fitting model that is the best answer to some weighting of
+            # quality, speed and memory: see `pareto_frontier`.
+            "frontier": [r["id"] for r in frontier],
             "candidates": rows,
         }
 
@@ -771,19 +836,22 @@ def to_markdown(report: dict[str, Any]) -> str:
         else:
             lines.append("_No candidate found._")
         lines.append("")
-        lines.append("| model | RAM GB | score | fits | tok/s | comfy |")
-        lines.append("|---|---|---|---|---|---|")
+        lines.append("| model | RAM GB | score | fits | tok/s | comfy | frontier |")
+        lines.append("|---|---|---|---|---|---|---|")
         for r in block["candidates"]:
             lines.append(
                 f"| `{r['id']}` | {r['ram_gb']:.1f} | {r['score']:.0f} | "
                 f"{'yes' if r['fits'] else 'no'} | "
                 f"{_fmt_tps(r['est_tokens_per_s'], r.get('tps_basis'))} | "
-                f"{'yes' if r.get('comfortable') else 'no'} |"
+                f"{'yes' if r.get('comfortable') else 'no'} | "
+                f"{'yes' if r.get('pareto') else ''} |"
             )
         lines.append("")
         lines.append(
             "`*` marks a figure measured on this machine; "
-            "`~` marks an estimate from memory bandwidth."
+            "`~` marks an estimate from memory bandwidth. "
+            "`frontier` marks a fitting model that no other fitting model beats "
+            "on score, speed and memory at once."
         )
         lines.append("")
 
@@ -900,5 +968,5 @@ def write_report(report: dict[str, Any], stem: str | Path) -> tuple[Path, Path]:
     osh.make_directory(str(md_path.parent))
     _atomic_write_text(md_path, to_markdown(report))
     _atomic_write_text(json_path, json.dumps(report, indent=2))
-    osh.info(f"Wrote recommendation report:\n\t{md_path}\n\t{json_path}")
+    logger.info(f"Wrote recommendation report:\n\t{md_path}\n\t{json_path}")
     return md_path, json_path

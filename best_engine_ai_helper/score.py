@@ -18,10 +18,12 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import logging
 import math
+import re
 from typing import Any, Literal
 
-import os_helper as osh
+logger = logging.getLogger(__name__)
 
 # Maps an application keyword to an ordered list of benchmark keys to try.
 # The first non-null value found in a catalog entry is used as the score.
@@ -109,6 +111,101 @@ _DECODE_EFFICIENCY_BY_BACKEND: dict[str, float] = {
     "ollama": _DECODE_EFFICIENCY,
     "vllm": _VLLM_DECODE_EFFICIENCY,
 }
+
+# A mixture-of-experts model holds all its experts in memory but reads only the
+# routed ones per token, so its decode ceiling is set by the ACTIVE weights, not
+# the resident ones. Treating a 30B-A3B as a dense 30B under-estimated its speed
+# by 3x to 9x against published measurements. The read is not the active
+# fraction alone: attention, embeddings, the router and shared experts are read
+# every token whatever the routing, and that floor is this constant, as a
+# fraction of the footprint. 0.10 minimises the log error over the six MoE
+# decode measurements in tests/test_moe_throughput.py (llama.cpp on a T4 and an
+# L4, published by hanxiao/low-budget-high-performance, 2026-12-01), where the
+# estimate lands between 0.58x and 1.67x of the measured rate.
+_MOE_SHARED_READ_FRACTION = 0.10
+
+# `qwen3-30b-a3b`, `Qwen/Qwen3-235B-A22B`, `gemma-4-26b-a4b`: the active
+# parameter count as the field's naming convention writes it. Anchored on a
+# separator so `e4b` (Gemma's "effective" size, a dense model) never matches.
+_ACTIVE_SUFFIX = re.compile(r"(?:^|[-_:/.])a(\d+(?:\.\d+)?)b(?=$|[-_:/.])", re.IGNORECASE)
+
+
+def active_size_b(entry: dict[str, Any]) -> float | None:
+    """
+    Parameters (billions) a mixture-of-experts model reads per token.
+
+    An explicit ``active_b`` wins; otherwise the ``-aNb`` suffix of the id or the
+    HuggingFace id is read. A value that is not strictly below ``size_b`` is
+    discarded: it would describe a dense model, or a typo.
+
+    Parameters
+    ----------
+    entry : dict[str, Any]
+        Catalog entry; reads ``active_b``, ``size_b``, ``id``, ``hf_id`` and
+        ``vllm_id``.
+
+    Returns
+    -------
+    float or None
+        Active parameters in billions, or None for a dense model or an unknown
+        routing.
+
+    Examples
+    --------
+    >>> active_size_b({"id": "qwen3-30b-a3b", "size_b": 30})
+    3.0
+    >>> active_size_b({"id": "mixtral:8x22b", "size_b": 141, "active_b": 39})
+    39.0
+    >>> active_size_b({"id": "gemma-3n-e4b", "size_b": 8}) is None
+    True
+    >>> active_size_b({"id": "qwen3:8b", "size_b": 8}) is None
+    True
+    """
+    size_b = float(entry.get("size_b") or 0)
+    candidates: list[float] = []
+    if entry.get("active_b") is not None:
+        candidates.append(float(entry["active_b"]))
+    else:
+        for key in ("id", "hf_id", "vllm_id"):
+            match = _ACTIVE_SUFFIX.search(str(entry.get(key) or ""))
+            if match:
+                candidates.append(float(match.group(1)))
+                break
+    for active in candidates:
+        if 0 < active < size_b:
+            return active
+    return None
+
+
+def decode_read_fraction(entry: dict[str, Any]) -> float:
+    """
+    Fraction of the resident footprint read from memory per decoded token.
+
+    1.0 for a dense model. For a mixture of experts, the active share of the
+    parameters plus :data:`_MOE_SHARED_READ_FRACTION`, capped at 1.0.
+
+    Parameters
+    ----------
+    entry : dict[str, Any]
+        Catalog entry; see :func:`active_size_b`.
+
+    Returns
+    -------
+    float
+        A fraction in (0, 1].
+
+    Examples
+    --------
+    >>> decode_read_fraction({"id": "qwen3:8b", "size_b": 8})
+    1.0
+    >>> decode_read_fraction({"id": "qwen3-30b-a3b", "size_b": 30})
+    0.2
+    """
+    active = active_size_b(entry)
+    if active is None:
+        return 1.0
+    return round(min(1.0, active / float(entry["size_b"]) + _MOE_SHARED_READ_FRACTION), 4)
+
 
 # Comfort floor: a model can fit in memory yet decode too slowly to be usable
 # interactively. This is the minimum estimated decode rate (tokens/s) below which
@@ -295,7 +392,7 @@ def sizeable_only(
     dropped = len(entries) - len(kept)
     if dropped:
         subject = "entry carries" if dropped == 1 else "entries carry"
-        osh.warning(
+        logger.warning(
             f"{dropped} catalog {subject} neither ram_gb nor size_b and cannot "
             f"be sized; excluded from {where}. An entry with no size would "
             "otherwise fit every machine."
@@ -506,6 +603,10 @@ def estimated_tokens_per_second(
     26.3
     >>> estimated_tokens_per_second(entry, None) is None
     True
+    >>> # A mixture of experts decodes at the speed of what it routes to.
+    >>> estimated_tokens_per_second(
+    ...     {'id': 'qwen3-30b-a3b', 'ram_gb': 16.3, 'size_b': 30}, 400.0, calibrated=False)
+    79.8
     >>> # Same model, streamed off a 4 GB/s drive: a thousand times slower.
     >>> estimated_tokens_per_second(entry, 400.0, 'lightweight', disk_read_gbs=4.0)
     0.121
@@ -522,7 +623,7 @@ def estimated_tokens_per_second(
             from . import detect as _detect
 
             read_gbs = _detect.disk_profile().get("read_gbs")
-            osh.debug(
+            logger.debug(
                 f"No disk bandwidth supplied for the lightweight estimate of "
                 f"{entry.get('id', '?')}; read {read_gbs} GB/s from the storage class."
             )
@@ -541,7 +642,9 @@ def estimated_tokens_per_second(
     if ram <= 0 or not math.isfinite(ram):
         return None
     efficiency = _DECODE_EFFICIENCY_BY_BACKEND.get(backend, _DECODE_EFFICIENCY)
-    raw = bandwidth_gbs / ram * efficiency
+    # A mixture of experts reads its routed experts only, not every resident
+    # byte: see `decode_read_fraction`.
+    raw = bandwidth_gbs / (ram * decode_read_fraction(entry)) * efficiency
 
     if calibrated:
         # `_DECODE_EFFICIENCY` is an average over other people's hardware, so on
@@ -559,7 +662,7 @@ def estimated_tokens_per_second(
         calibration = _throughput.calibration_factor()
         if calibration is not None:
             factor, samples = calibration
-            osh.debug(
+            logger.debug(
                 f"Applying measured throughput calibration {factor} "
                 f"({samples} sample(s) on this machine) to the estimate for "
                 f"{entry.get('id', '?')}."
@@ -793,7 +896,7 @@ def select(
     'v'
     """
     if not catalog:
-        osh.error("Catalog is empty; cannot select a model.")
+        logger.error("Catalog is empty; cannot select a model.")
         raise ValueError("Catalog is empty; cannot select a model.")
 
     # VLMs can answer text-only queries, so they count as valid LLM candidates too
@@ -811,7 +914,7 @@ def select(
     # test and the `smallest` fallback below.
     candidates = sizeable_only(candidates, backend, where="select()")
     if not candidates:
-        osh.error("No catalog entry carries a usable size; cannot select a model.")
+        logger.error("No catalog entry carries a usable size; cannot select a model.")
         raise ValueError("No catalog entry carries a usable size; cannot select a model.")
 
     budget = effective_budget(hw, headroom=headroom, load=load)
@@ -835,7 +938,7 @@ def select(
     # Nothing fits: return the smallest model as a last resort so the caller
     # can surface a useful warning rather than crashing entirely
     smallest = min(candidates, key=lambda e: model_footprint_gb(e, backend))
-    osh.warning(
+    logger.warning(
         f"No {kind} model fits the {budget:.1f} GB budget; "
         f"falling back to smallest: {smallest.get('id')}"
     )

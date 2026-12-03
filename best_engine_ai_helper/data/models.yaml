@@ -36,6 +36,10 @@
 #               the lightweight (layer-streaming) backend downloads and splits, so
 #               `hf_id` is accepted as an alias where that reads better.
 #   fetched_at  ISO 8601 date of last external refresh; null = bundled seed
+#   active_b    Parameters (billions) a mixture of experts reads per token. Sets
+#               the decode estimate of a resident model, which reads its routed
+#               experts only (score.decode_read_fraction). Optional: an id or
+#               HF id ending in `-a<N>b` (qwen3-30b-a3b) already says it.
 #
 # Fields read only by the layer-streaming backend (see offload.py). All optional:
 #   layers      Decoder depth (`num_hidden_layers` in the HF config). THE divisor
@@ -48,7 +52,7 @@
 #               int8. Sets bytes-per-parameter, and so both the shard size and
 #               the per-token disk traffic. Distinct from `quant`, which names a
 #               GGUF quantisation of an Ollama tag -- a file lightweight never reads.
-#   moe         true for a mixture-of-experts checkpoint. Only effect: without a
+#   moe         true for a mixture-of-experts checkpoint. Effect here: without a
 #               declared `layers`, depth is refused rather than guessed.
 #   backends    Which backends this entry is OFFERED to (default: all of them).
 #               `[lightweight]` marks a streaming-only candidate: curated for layer
@@ -421,6 +425,7 @@
   disk_gb: 282
   ram_gb: 310
   moe: true
+  active_b: 39
   backends: [lightweight]
   benchmarks:
     general: 84
@@ -463,6 +468,7 @@
   disk_gb: 671
   ram_gb: 738
   moe: true
+  active_b: 37
   backends: [lightweight]
   benchmarks:
     general: 91

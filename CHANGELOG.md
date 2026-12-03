@@ -4,9 +4,40 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A mixture of experts decodes at the speed of its active parameters.** The
+  estimate read every resident byte per token, so `qwen3-30b-a3b` came out at
+  26 tok/s on a 400 GB/s machine, the speed of a dense 30B. It now reads the
+  routed share plus a fixed floor for attention, embeddings and shared experts
+  (`score.decode_read_fraction`), and lands at 80 tok/s. The active count comes
+  from a new optional catalog field `active_b`, or from the `-a<N>b` suffix of
+  the id or HF id. Held to six published llama.cpp measurements on a T4 and an
+  L4 (hanxiao/low-budget-high-performance, 2026-12-01): the new estimate lands
+  between 0.58x and 1.67x of each one, where the old one was 3x to 9x too slow
+  (`tests/test_moe_throughput.py`). Dense models are unchanged.
+
 ### Added
 
+- **The Pareto frontier of a local recommendation.** Each pick now carries
+  `frontier`: every fitting model that no other fitting model beats on score,
+  speed and memory at once, and each candidate row says `pareto` and which
+  leaderboard its `score` came from (`score_axis`). Scores from two
+  leaderboards are never compared. The Markdown report gains a `frontier`
+  column. The single pick still follows the same rule; the frontier shows the
+  trades it did not make. Idea taken from hanxiao/low-budget-high-performance,
+  which ranks rented-GPU recipes on the same principle.
+
 - Every command line ends its `--help` on one line, after a blank one: `⭐️ on GitHub: https://github.com/warith-harchaoui/best-engine-ai-helper`. A test checks it for each console script. README.md and LISEZMOI.md carry one invitation to star the repository, right after the paragraph that says what the tool does.
+
+### Changed
+
+- **Library modules log through `logging.getLogger(__name__)`**, no longer
+  through `os_helper`'s `osh.warning` / `osh.info` / `osh.error`. The command
+  line configures the root logger once, so `-v` and `-vv` behave as before,
+  and a program importing the library now controls these records with the
+  standard `logging` API. `CODING.md` states the rule, with modern typing
+  syntax alongside it.
 
 ## [1.12.1] - 2026-11-19
 
