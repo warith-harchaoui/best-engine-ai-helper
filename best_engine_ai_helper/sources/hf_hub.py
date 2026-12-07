@@ -121,11 +121,12 @@ def parse_facts(repo: str, info: dict[str, Any], config: dict[str, Any] | None) 
     >>> spec["size_b"], spec["layers"], spec["moe"], spec["context_length"], spec["kind"]
     (30.5, 48, True, 40960, 'llm')
     """
-    config = config or {}
-    text = config.get("text_config") if isinstance(config.get("text_config"), dict) else config
+    cfg: dict[str, Any] = config or {}
+    nested = cfg.get("text_config")
+    text: dict[str, Any] = nested if isinstance(nested, dict) else cfg
     total = (info.get("safetensors") or {}).get("total")
     experts = next((text.get(k) for k in _EXPERT_KEYS if text.get(k)), None)
-    dtype = str(text.get("torch_dtype") or config.get("torch_dtype") or "").lower()
+    dtype = str(text.get("torch_dtype") or cfg.get("torch_dtype") or "").lower()
     return {
         "repo": repo,
         "kind": _PIPELINES.get(str(info.get("pipeline_tag")), "llm"),

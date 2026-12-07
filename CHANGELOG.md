@@ -8,6 +8,8 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ### Fixed
 
+- **The OpenAI SDK test runs again under Starlette 1.10.** Its `TestClient` became an `httpx2.Client`, which the SDK refuses as `http_client`; a small `httpx` transport now hands each request over to it.
+- `sources/hf_hub.parse_facts` passes mypy: the `config` parameter, optional, is no longer reassigned.
 - **`--help` survives a redirected Windows console.** Redirected on Windows (`--help > help.txt`, a CI log), stdout takes the cp1252 code page, which has neither ⭐️ nor →, so the last line of the help killed the command with a `UnicodeEncodeError`. stdout and stderr now print `?` for a character the code page lacks; a test replays the `--help` of each console script on a cp1252 stream.
 - **The ApXML refresh paces its requests.** It read one model page per entry
   back to back; each now waits a jittered 0.3 to 1.5 s on the same session.

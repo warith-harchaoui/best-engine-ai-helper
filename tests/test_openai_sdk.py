@@ -7,9 +7,11 @@ way to find out whether a field we got subtly wrong — a missing ``object``, an
 ``index`` of the wrong type, an SSE frame without its blank line — breaks the
 client people will really use.
 
-Routed through Starlette's ``TestClient`` — which is an ``httpx.Client``
-subclass with a synchronous ASGI transport, so the SDK can be handed it
-directly as its ``http_client``. No port, no background thread, no flake.
+Routed through Starlette's ``TestClient``, which drives the app synchronously
+in-process: no port, no background thread, no flake. Since Starlette 1.10 the
+``TestClient`` is an ``httpx2.Client``, which the SDK refuses as its
+``http_client`` (it wants ``httpx.Client``), so a small ``httpx`` transport
+hands each request over to it.
 (``httpx.ASGITransport`` looks like the obvious choice and is not: it only
 implements the async side, so a synchronous SDK call lands on a missing
 ``handle_request``.) Inference is faked, because the claim under test is the
@@ -21,6 +23,7 @@ from __future__ import annotations
 import base64
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -28,6 +31,26 @@ openai = pytest.importorskip("openai", reason="the OpenAI SDK is a dev dependenc
 
 from best_engine_ai_helper import imagine, llm, openai_api  # noqa: E402
 from best_engine_ai_helper.api import app  # noqa: E402
+
+
+class _ThroughTestClient(httpx.BaseTransport):
+    """An ``httpx`` transport that answers each request through ``TestClient``."""
+
+    def __init__(self, client: TestClient) -> None:
+        self.client = client
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        answer = self.client.request(
+            request.method,
+            str(request.url),
+            headers=dict(request.headers),
+            content=request.read(),
+        )
+        return httpx.Response(
+            answer.status_code,
+            headers=list(answer.headers.multi_items()),
+            content=answer.content,
+        )
 
 
 @pytest.fixture()
@@ -52,7 +75,7 @@ def sdk(monkeypatch: pytest.MonkeyPatch) -> Any:
     return openai.OpenAI(
         base_url="http://testserver/v1",
         api_key="not-needed",
-        http_client=TestClient(app),
+        http_client=httpx.Client(transport=_ThroughTestClient(TestClient(app))),
     )
 
 
