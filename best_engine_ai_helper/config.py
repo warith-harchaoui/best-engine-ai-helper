@@ -41,16 +41,23 @@ from .pull import _CONFIG_JSON, _USER_DIR
 
 logger = logging.getLogger(__name__)
 
-# Defaults used when nothing has been selected yet: Mistral 5 Nano for both,
-# decided by Warith HARCHAOUI on 2026-12-19. It reads images as well as text,
-# so one model serves the text calls and the vision calls alike, on any
-# OpenAI-compatible server (llama.cpp's ``llama-server``, Ollama under /v1).
+# Conservative defaults used when nothing has been selected yet.
 #
-# The earlier pair (``qwen3:8b`` for text, ``gemma3:12b`` for vision) existed
-# because ``qwen3-vl:8b`` returned an empty response under Ollama's own
-# JSON-schema output on /api/generate; the OpenAI route does not use it.
-DEFAULT_TEXT_MODEL = "mistral-5-nano"
-DEFAULT_VISION_MODEL = "mistral-5-nano"
+# Neither default is the multimodal ``qwen3-vl:8b``: that model returns an empty
+# response under Ollama's JSON-schema structured output on /api/generate, which
+# silently broke every structured call -- text extraction (intent, edit
+# proposals) and vision critique alike.
+#
+# Text  -> ``qwen3:8b``   (catalog's solid text-only 8B; honours ``format=<schema>``).
+# Vision-> ``gemma3:12b``  (multimodal; the only catalog VLM that reliably emits
+#          grammar-constrained structured JSON for image prompts). It is heavier
+#          (~12B) than qwen3-vl:8b, so a memory-constrained machine should pull a
+#          smaller working VLM via the recommend/pull flow, which overrides this.
+#
+# These defaults are the package's, for every user. One user's preference for
+# another model goes in that user's environment or config.json, never here.
+DEFAULT_TEXT_MODEL = "qwen3:8b"
+DEFAULT_VISION_MODEL = "gemma3:12b"
 
 # Config keys, canonical spelling first. The canonical names match what
 # ``pull.write_env`` persists; the ``SPREZZATURE_*`` names are the legacy
@@ -65,16 +72,13 @@ _VISION_KEYS = ("BEST_LLM_VISION", "SPREZZATURE_LLM_VISION")
 # documented in the README's export block and sourced by the user was read by
 # nobody. Half the block worked, which is what made it hard to notice.
 #
-# The default backend is the OpenAI wire format, not Ollama's own: every server
-# the suite meets speaks it (llama.cpp, vLLM, LM Studio, SGLang, TGI, Ollama
-# itself under /v1, the cloud providers), so a tool that needs nothing more
-# than /v1/chat/completions runs against any of them. The default address is
-# still Ollama's, which answers that route, so a machine that only has Ollama
-# keeps working without a single variable set.
+# Any OpenAI-compatible server (llama.cpp's ``llama-server``, vLLM, LM Studio,
+# Ollama itself under /v1) is reached with ``BEST_LLM_BACKEND=openai`` plus its
+# ``BEST_LLM_BASE_URL``; the default stays Ollama's own API at its usual address.
 #
 # ``OLLAMA_URL`` is accepted last, as the spelling the sprezzature tools read
 # before they all went through this resolver.
-DEFAULT_BACKEND = "openai"
+DEFAULT_BACKEND = "ollama"
 DEFAULT_BASE_URL = "http://localhost:11434"
 _BACKEND_KEYS = ("BEST_LLM_BACKEND", "SPREZZATURE_LLM_BACKEND")
 _BASE_URL_KEYS = ("BEST_LLM_BASE_URL", "SPREZZATURE_LLM_BASE_URL", "OLLAMA_URL")
@@ -82,6 +86,12 @@ _BASE_URL_KEYS = ("BEST_LLM_BASE_URL", "SPREZZATURE_LLM_BASE_URL", "OLLAMA_URL")
 # by `pull` and readable by any process of the user, and a secret has no
 # business there.
 _API_KEY_KEYS = ("BEST_LLM_API_KEY", "SPREZZATURE_LLM_API_KEY")
+# The switch that lets a user's model choice beat the catalog in `ensure`.
+# `pull` writes BEST_LLM_TEXT / BEST_LLM_VISION itself (config.json and env.sh),
+# from the catalog's pick for that machine, so the presence of a tag proves no
+# deliberate choice; only this key does, and `pull` never writes it.
+_PINNED_KEYS = ("BEST_LLM_PINNED", "SPREZZATURE_LLM_PINNED")
+_TRUE = frozenset({"1", "true", "yes", "on"})
 
 
 def load_config() -> dict[str, Any]:
@@ -153,26 +163,24 @@ def _resolve(keys: tuple[str, ...], default: str, config: dict[str, Any] | None)
 
 
 def selected_models() -> dict[str, str] | None:
-    """Return the model selection the user made, or ``None`` when nobody chose.
+    """Return the models the user pinned, or ``None`` when the catalog decides.
 
-    A selection is a ``BEST_LLM_TEXT`` / ``BEST_LLM_VISION`` (or legacy
-    ``SPREZZATURE_LLM_*``) value in the environment or in the persisted
-    ``config.json``. The built-in defaults are not a selection. When either tag
-    is chosen, the other one resolves by its usual precedence, so a user who
-    names one model for both gets it for both.
+    A pin is ``BEST_LLM_PINNED`` set to a true value (``1``, ``true``, ``yes``,
+    ``on``) in the environment or in ``config.json``. The tags then resolve by
+    their usual precedence. Without the pin, ``ensure`` keeps choosing from the
+    catalog for the brief and the hardware, even when ``pull`` saved tags.
 
     Returns
     -------
     dict or None
-        ``{"backend", "base_url", "text", "vision"}`` when a tag was chosen,
-        else ``None``.
+        ``{"backend", "base_url", "text", "vision"}`` when pinned, else ``None``.
     """
     cfg = load_config()
-    chosen = any(
-        os.environ.get(key) or (isinstance(cfg.get(key), str) and cfg.get(key))
-        for key in (*_TEXT_KEYS, *_VISION_KEYS)
+    pinned = any(
+        str(os.environ.get(key) or cfg.get(key) or "").strip().lower() in _TRUE
+        for key in _PINNED_KEYS
     )
-    if not chosen:
+    if not pinned:
         return None
     return {
         "backend": _resolve(_BACKEND_KEYS, DEFAULT_BACKEND, cfg).lower(),

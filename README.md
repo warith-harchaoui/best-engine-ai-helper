@@ -931,6 +931,18 @@ export BEST_LLM_BASE_URL=http://localhost:11434
 
 Projects that consume the selected model source this file or read the companion `config.json`.
 
+These tags are the catalog's pick for the machine, so `ensure` (Pattern B) still resolves each brief against the catalog. To make your own model win everywhere, `ensure` included, pin it:
+
+```sh
+export BEST_LLM_BACKEND=openai                 # any OpenAI-compatible server
+export BEST_LLM_BASE_URL=http://127.0.0.1:8080 # llama-server, vLLM, LM Studio…
+export BEST_LLM_TEXT=my-model
+export BEST_LLM_VISION=my-model
+export BEST_LLM_PINNED=1
+```
+
+The same keys work in `~/.best-engine-ai-helper/config.json`. A later `pull` rewrites that file and drops the pin.
+
 ### Pattern B: a per-project engine resolved from a tuned brief
 
 A project usually knows its job more precisely than a machine-wide default can, and the quality of the pick depends on how well that job is described: the task text is what maps to a scoring axis and decides whether a VLM is needed (see [How selection works](#how-selection-works)). So the project keeps a committed **brief** describing the job and resolves it, per machine, into a gitignored **engine file** that names the backend and model to use. No `DEFAULT_MODEL` constant lives in the project: the model is always read from the resolved engine file.

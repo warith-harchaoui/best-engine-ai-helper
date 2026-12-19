@@ -25,11 +25,11 @@ from best_engine_ai_helper import llm as _llm
 
 @pytest.fixture(autouse=True)
 def _ollama_unless_a_test_says_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Most tests here exercise Ollama's own protocol, no longer the default.
+    """Most tests here exercise Ollama's own protocol, the default backend.
 
-    The default backend is the OpenAI wire format. Set through the legacy
-    variable, the lowest env precedence, so a test that picks a backend with
-    either spelling still wins.
+    Pinned through the legacy variable, the lowest env precedence, so a
+    backend set on the developer's machine (config.json included) never
+    leaks in, while a test that picks a backend with either spelling wins.
     """
     monkeypatch.delenv("BEST_LLM_BACKEND", raising=False)
     monkeypatch.setenv("SPREZZATURE_LLM_BACKEND", "ollama")

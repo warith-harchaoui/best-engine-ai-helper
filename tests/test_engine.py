@@ -589,15 +589,16 @@ def test_no_false_warning_when_schemas_were_never_wanted(
     assert not [r for r in caplog.records if "structured JSON output" in r.message]
 
 
-def test_a_chosen_model_beats_the_catalog(tmp_path, monkeypatch):
-    """`ensure` hands out the model the user named, not the catalog's pick.
+def test_a_pinned_model_beats_the_catalog(tmp_path, monkeypatch):
+    """`ensure` hands out the model the user pinned, not the catalog's pick.
 
-    Before 2026-12-19 a repo with a brief got the catalog's model for this
-    hardware (gemma3:12b on Ollama) while every tool calling `llm.chat`
-    directly used the one in BEST_LLM_*: two models in one suite.
+    Without a pin, a repo with a brief got the catalog's model for this
+    hardware while every tool calling `llm.chat` directly used the one in
+    BEST_LLM_*: two models in one suite.
     """
     from best_engine_ai_helper import engine as _engine
 
+    monkeypatch.setenv("BEST_LLM_PINNED", "1")
     monkeypatch.setenv("BEST_LLM_TEXT", "mistral-5-nano")
     monkeypatch.setenv("BEST_LLM_BASE_URL", "http://127.0.0.1:8080")
     monkeypatch.setenv("BEST_LLM_BACKEND", "openai")
@@ -607,12 +608,28 @@ def test_a_chosen_model_beats_the_catalog(tmp_path, monkeypatch):
     assert d["vlm"]["model"]  # resolved by its own precedence, never empty
 
 
-def test_without_a_choice_the_catalog_still_decides(tmp_path, monkeypatch):
-    """No BEST_LLM_* anywhere: `resolve` keeps its hardware-driven path."""
+def test_without_a_pin_the_catalog_still_decides(tmp_path, monkeypatch):
+    """Tags saved by `pull` are the catalog's own pick, not a user's choice.
+
+    `pull` writes BEST_LLM_TEXT / BEST_LLM_VISION to config.json and env.sh;
+    were they read as a choice, `ensure` would stop reading the brief and
+    the hardware on every machine that ever ran `pull`.
+    """
     from best_engine_ai_helper import config as _cfg
 
-    keys = ("BEST_LLM_TEXT", "BEST_LLM_VISION", "SPREZZATURE_LLM_TEXT", "SPREZZATURE_LLM_VISION")
-    for key in keys:
+    for key in ("BEST_LLM_PINNED", "SPREZZATURE_LLM_PINNED"):
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setattr(_cfg, "load_config", lambda: {})
+    monkeypatch.setenv("BEST_LLM_TEXT", "qwen3:8b")
+    saved = {"BEST_LLM_TEXT": "qwen3:8b", "BEST_LLM_VISION": "gemma3:12b"}
+    monkeypatch.setattr(_cfg, "load_config", lambda: saved)
     assert _cfg.selected_models() is None
+    monkeypatch.setattr(_cfg, "load_config", lambda: {**saved, "BEST_LLM_PINNED": True})
+    assert _cfg.selected_models()["vision"] == "gemma3:12b"
+
+
+def test_the_package_defaults_name_no_personal_choice():
+    """The built-in defaults serve every user; a personal model goes in config.json."""
+    from best_engine_ai_helper import config as _cfg
+
+    assert (_cfg.DEFAULT_TEXT_MODEL, _cfg.DEFAULT_VISION_MODEL) == ("qwen3:8b", "gemma3:12b")
+    assert _cfg.DEFAULT_BACKEND == "ollama"

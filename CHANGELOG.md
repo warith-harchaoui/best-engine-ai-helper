@@ -4,7 +4,20 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
-## [1.14.0] - 2026-12-19
+## [1.14.1] - 2026-12-19
+
+1.14.0 was tagged but never uploaded to PyPI: it shipped one user's model choice as everyone's default. 1.14.1 takes its place.
+
+### Fixed
+
+- **The package defaults are back to the catalog's**: `qwen3:8b` for text, `gemma3:12b` for images, the `ollama` backend at `http://localhost:11434`. A user who prefers another model or server says so in their own environment or `config.json`.
+- **A model choice beats the catalog only when pinned.** `pull` writes `BEST_LLM_TEXT` / `BEST_LLM_VISION` itself, to `config.json` and `env.sh`, from the catalog's pick for the machine. Their presence therefore proves no deliberate choice. Under 1.14.0, `ensure` stopped reading the brief and the hardware on every machine that ever ran `pull`. The override now needs `BEST_LLM_PINNED=1` (environment or `config.json`), which `pull` never writes. Re-running `pull` rewrites `config.json` and so drops the pin.
+
+### Kept from 1.14.0
+
+- The `server` module, `BEST_LLM_API_KEY`, `OLLAMA_URL` as an address, the `llamacpp` / `lmstudio` / `sglang` / `tgi` backends and zero pricing for a server on this machine or a private network. An OpenAI-compatible server is reached with `BEST_LLM_BACKEND=openai` and its `BEST_LLM_BASE_URL`.
+
+## [1.14.0] - 2026-12-19 (never on PyPI)
 
 ### Changed
 

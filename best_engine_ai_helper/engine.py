@@ -314,12 +314,11 @@ def _resolve_local(
     from .recommend import recommend as _recommend
 
     if backend == "auto":
-        # A model the user chose (BEST_LLM_TEXT / BEST_LLM_VISION, in the
-        # environment or saved by `pull`) beats the catalog's pick for this
-        # hardware: the same choice then reaches the tools that call
-        # `llm.chat` directly and the ones that go through `ensure`. Without
-        # this, a repo with a brief kept getting the catalog's model while
-        # every other tool used the one the user named.
+        # Models the user pinned (BEST_LLM_PINNED, with BEST_LLM_TEXT /
+        # BEST_LLM_VISION) beat the catalog's pick for this hardware, so the
+        # tools that call `llm.chat` directly and the ones that go through
+        # `ensure` use the same model. Without the pin the catalog decides,
+        # even when `pull` saved its own pick as BEST_LLM_* tags.
         chosen = _config.selected_models()
         if chosen is not None:
             return _descriptor_from_selection(spec, chosen, endpoint)

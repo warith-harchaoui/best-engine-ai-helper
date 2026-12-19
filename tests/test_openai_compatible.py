@@ -28,8 +28,8 @@ _JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
 
 
 @pytest.fixture(autouse=True)
-def _default_backend(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
-    """Nothing set anywhere: the defaults alone decide."""
+def _openai_route(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    """Only BEST_LLM_BACKEND=openai is set; every other setting is a default."""
     for var in (
         "BEST_LLM_BACKEND",
         "SPREZZATURE_LLM_BACKEND",
@@ -41,6 +41,7 @@ def _default_backend(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(_config, "load_config", lambda: {})
+    monkeypatch.setenv("BEST_LLM_BACKEND", "openai")
 
 
 def _answer(status: int, body: dict[str, Any] | None = None, text: str = "") -> MagicMock:
@@ -55,10 +56,10 @@ def _answer(status: int, body: dict[str, Any] | None = None, text: str = "") -> 
     return r
 
 
-def test_the_default_backend_is_the_openai_wire_format() -> None:
-    assert _config.backend() == "openai"
-    # Ollama's address, which also answers /v1: a machine with only Ollama
-    # keeps working with nothing set.
+def test_the_default_backend_stays_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BEST_LLM_BACKEND")
+    assert _config.backend() == "ollama"
+    # An OpenAI-compatible server is opt-in, through BEST_LLM_BACKEND=openai.
     assert _config.base_url() == "http://localhost:11434"
 
 

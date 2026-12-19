@@ -51,7 +51,7 @@ BEST_LLM_BASE_URL (legacy alias: SPREZZATURE_LLM_BASE_URL)
 BEST_LLM_TEXT (legacy alias: SPREZZATURE_LLM_TEXT)
     Model tag for text-only prompts. When unset, falls back to the selection
     persisted by ``pull`` in ``~/.best-engine-ai-helper/config.json``, then to
-    the ``mistral-5-nano`` default. Resolved by :func:`config.text_model`.
+    the ``qwen3:8b`` default. Resolved by :func:`config.text_model`.
 BEST_LLM_VISION (legacy alias: SPREZZATURE_LLM_VISION)
     Model tag for prompts that include images. Same precedence as the text
     model; resolved by :func:`config.vision_model`.

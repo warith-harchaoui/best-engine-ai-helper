@@ -229,9 +229,7 @@ def test_activity_empty_and_populated(runner: CliRunner, tmp_path: Path) -> None
 
     # Record one call, then check both output formats reflect it.
     with patch("requests.post") as p:
-        # The default backend speaks the OpenAI wire format.
-        p.return_value.status_code = 200
-        p.return_value.json.return_value = {"choices": [{"message": {"content": "hi"}}]}
+        p.return_value.json.return_value = {"response": "hi"}
         p.return_value.raise_for_status.return_value = None
         llm.chat("hello", model="qwen3:8b")
 
