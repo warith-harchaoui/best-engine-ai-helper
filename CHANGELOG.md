@@ -4,6 +4,20 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-19
+
+### Changed
+
+- **An OpenAI-compatible server is the only contract.** A tool needs a server that answers `POST /v1/chat/completions` and `GET /v1/models`: llama.cpp's `llama-server`, vLLM, LM Studio, SGLang, TGI, Ollama under `/v1` or a cloud provider. The new module `server` gives the tools `v1_url`, `served_models`, `pick_model`, `engine` and `describe`. The default backend is now `openai`; the default address stays Ollama's (`http://localhost:11434`), which answers that route.
+- **Mistral 5 Nano is the default model for text and for images** (`mistral-5-nano`), decided by Warith HARCHAOUI on 2026-12-19. It reads images, so one model covers both kinds.
+- **A model the user chose beats the catalog.** With `backend="auto"`, `resolve` and `ensure` return the selection in `BEST_LLM_TEXT` / `BEST_LLM_VISION` (environment or `config.json`) instead of the catalog's pick for the hardware. A repo with a brief used to get `gemma3:12b` on Ollama while every other tool called the model the user had named. The catalog still decides when nobody chose. New helper `config.selected_models()`.
+
+### Added
+
+- `BEST_LLM_API_KEY`, read from the environment only, never from `config.json`.
+- `OLLAMA_URL` is read as the server address, after `BEST_LLM_BASE_URL`, for the tools that used it before the resolver.
+- Backends `llamacpp`, `lmstudio`, `sglang` and `tgi` speak the OpenAI format; a call to a server on this machine or a private network is priced at zero.
+
 ## [1.13.0] - 2026-12-07
 
 ### Fixed
