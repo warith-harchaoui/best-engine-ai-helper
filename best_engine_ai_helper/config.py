@@ -41,20 +41,16 @@ from .pull import _CONFIG_JSON, _USER_DIR
 
 logger = logging.getLogger(__name__)
 
-# Conservative defaults used when nothing has been selected yet.
+# Defaults used when nothing has been selected yet: Mistral 5 Nano for both,
+# decided by Warith HARCHAOUI on 2026-12-19. It reads images as well as text,
+# so one model serves the text calls and the vision calls alike, on any
+# OpenAI-compatible server (llama.cpp's ``llama-server``, Ollama under /v1).
 #
-# Neither default is the multimodal ``qwen3-vl:8b``: that model returns an empty
-# response under Ollama's JSON-schema structured output on /api/generate, which
-# silently broke every structured call -- text extraction (intent, edit
-# proposals) and vision critique alike.
-#
-# Text  -> ``qwen3:8b``   (catalog's solid text-only 8B; honours ``format=<schema>``).
-# Vision-> ``gemma3:12b``  (multimodal; the only catalog VLM that reliably emits
-#          grammar-constrained structured JSON for image prompts). It is heavier
-#          (~12B) than qwen3-vl:8b, so a memory-constrained machine should pull a
-#          smaller working VLM via the recommend/pull flow, which overrides this.
-DEFAULT_TEXT_MODEL = "qwen3:8b"
-DEFAULT_VISION_MODEL = "gemma3:12b"
+# The earlier pair (``qwen3:8b`` for text, ``gemma3:12b`` for vision) existed
+# because ``qwen3-vl:8b`` returned an empty response under Ollama's own
+# JSON-schema output on /api/generate; the OpenAI route does not use it.
+DEFAULT_TEXT_MODEL = "mistral-5-nano"
+DEFAULT_VISION_MODEL = "mistral-5-nano"
 
 # Config keys, canonical spelling first. The canonical names match what
 # ``pull.write_env`` persists; the ``SPREZZATURE_*`` names are the legacy
@@ -68,10 +64,24 @@ _VISION_KEYS = ("BEST_LLM_VISION", "SPREZZATURE_LLM_VISION")
 # legacy `SPREZZATURE_*` spelling, so a `BEST_LLM_BACKEND` written by `pull`,
 # documented in the README's export block and sourced by the user was read by
 # nobody. Half the block worked, which is what made it hard to notice.
-DEFAULT_BACKEND = "ollama"
+#
+# The default backend is the OpenAI wire format, not Ollama's own: every server
+# the suite meets speaks it (llama.cpp, vLLM, LM Studio, SGLang, TGI, Ollama
+# itself under /v1, the cloud providers), so a tool that needs nothing more
+# than /v1/chat/completions runs against any of them. The default address is
+# still Ollama's, which answers that route, so a machine that only has Ollama
+# keeps working without a single variable set.
+#
+# ``OLLAMA_URL`` is accepted last, as the spelling the sprezzature tools read
+# before they all went through this resolver.
+DEFAULT_BACKEND = "openai"
 DEFAULT_BASE_URL = "http://localhost:11434"
 _BACKEND_KEYS = ("BEST_LLM_BACKEND", "SPREZZATURE_LLM_BACKEND")
-_BASE_URL_KEYS = ("BEST_LLM_BASE_URL", "SPREZZATURE_LLM_BASE_URL")
+_BASE_URL_KEYS = ("BEST_LLM_BASE_URL", "SPREZZATURE_LLM_BASE_URL", "OLLAMA_URL")
+# Read from the environment only, never from config.json: that file is written
+# by `pull` and readable by any process of the user, and a secret has no
+# business there.
+_API_KEY_KEYS = ("BEST_LLM_API_KEY", "SPREZZATURE_LLM_API_KEY")
 
 
 def load_config() -> dict[str, Any]:
@@ -183,6 +193,20 @@ def base_url() -> str:
     callers can join paths without doubling it.
     """
     return _resolve(_BASE_URL_KEYS, DEFAULT_BASE_URL, None).rstrip("/")
+
+
+def api_key() -> str:
+    """Return the bearer token for the configured server, or ``""`` for none.
+
+    ``BEST_LLM_API_KEY`` env (or the legacy ``SPREZZATURE_LLM_API_KEY``).
+    Environment only: unlike the other settings, a key is never read from the
+    persisted ``config.json``. Most local servers want no key at all.
+    """
+    for key in _API_KEY_KEYS:
+        value = os.environ.get(key)
+        if value:
+            return value
+    return ""
 
 
 def resolved_models() -> dict[str, str]:

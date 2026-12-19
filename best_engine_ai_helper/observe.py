@@ -226,7 +226,9 @@ def estimate_cost_usd(event: dict[str, Any]) -> float | None:
     True
     """
     backend = event.get("backend", "")
-    if backend in _FREE_BACKENDS:
+    # `local` is set by the transport from the server's address: an
+    # OpenAI-compatible server on this machine or the LAN costs nothing.
+    if backend in _FREE_BACKENDS or event.get("local"):
         return 0.0
 
     pricing = _load_pricing().get(event.get("model", ""))

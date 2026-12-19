@@ -130,7 +130,9 @@ def test_activity_gui_and_static_endpoints(client: TestClient, tmp_path: Path) -
     }
 
     with patch("requests.post") as p:
-        p.return_value.json.return_value = {"response": "hi"}
+        # The default backend speaks the OpenAI wire format.
+        p.return_value.status_code = 200
+        p.return_value.json.return_value = {"choices": [{"message": {"content": "hi"}}]}
         p.return_value.raise_for_status.return_value = None
         llm.chat("hello", model="qwen3:8b")
 

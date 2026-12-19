@@ -51,7 +51,7 @@ BEST_LLM_BASE_URL (legacy alias: SPREZZATURE_LLM_BASE_URL)
 BEST_LLM_TEXT (legacy alias: SPREZZATURE_LLM_TEXT)
     Model tag for text-only prompts. When unset, falls back to the selection
     persisted by ``pull`` in ``~/.best-engine-ai-helper/config.json``, then to
-    the ``qwen3:8b`` default. Resolved by :func:`config.text_model`.
+    the ``mistral-5-nano`` default. Resolved by :func:`config.text_model`.
 BEST_LLM_VISION (legacy alias: SPREZZATURE_LLM_VISION)
     Model tag for prompts that include images. Same precedence as the text
     model; resolved by :func:`config.vision_model`.
@@ -114,7 +114,20 @@ logger = logging.getLogger(__name__)
 # cloud provider (OpenAI itself, Mistral, OpenRouter, Together, Azure OpenAI).
 # Anthropic and Gemini use their own wire formats (`_chat_anthropic` /
 # `_chat_gemini`).
-_OPENAI_COMPATIBLE = frozenset({"vllm", "openai", "mistral", "openrouter", "together", "azure"})
+_OPENAI_COMPATIBLE = frozenset(
+    {
+        "vllm",
+        "openai",
+        "mistral",
+        "openrouter",
+        "together",
+        "azure",
+        "llamacpp",
+        "lmstudio",
+        "sglang",
+        "tgi",
+    }
+)
 
 # Backends that are never local — used to decide whether privacy/safety
 # defaults apply and whether a backend can ever be "free" for cost purposes
@@ -172,6 +185,32 @@ def remove_observer(fn: Callable[[dict[str, Any]], None]) -> None:
 def clear_observers() -> None:
     """Remove all registered observers (chiefly for tests, or to disable)."""
     _OBSERVERS.clear()
+
+
+def _is_local_url(url: str | None) -> bool:
+    """Whether a server address is this machine or a private network.
+
+    The ledger prices a call to such a server at zero, whatever wire format it
+    speaks: an OpenAI-compatible llama.cpp on localhost bills nobody.
+
+    Examples
+    --------
+    >>> _is_local_url("http://localhost:8080"), _is_local_url("http://192.168.1.4:8000/v1")
+    (True, True)
+    >>> _is_local_url("https://api.mistral.ai/v1")
+    False
+    """
+    import ipaddress
+    from urllib.parse import urlparse
+
+    host = (urlparse(url or "").hostname or "").lower()
+    if host in ("localhost", "host.docker.internal") or host.endswith((".local", ".internal")):
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return addr.is_loopback or addr.is_private or addr.is_link_local
 
 
 def _emit(event: dict[str, Any]) -> None:
@@ -235,8 +274,14 @@ def _vision_model() -> str:
 
 
 def _api_key() -> str:
-    """Return the legacy-path API key; empty string means no authentication required."""
-    return os.environ.get("SPREZZATURE_LLM_API_KEY", "")
+    """Return the legacy-path API key; empty string means no authentication required.
+
+    Delegates to :func:`config.api_key` (``BEST_LLM_API_KEY``, or the legacy
+    ``SPREZZATURE_LLM_API_KEY``).
+    """
+    from .config import api_key
+
+    return api_key()
 
 
 def _cloud_api_key(engine_dict: dict[str, Any] | None) -> str:
@@ -663,6 +708,85 @@ def _chat_airllm(
     return text, {"in_tokens": None, "out_tokens": None}
 
 
+def _image_mime(data: bytes) -> str:
+    """Return the image's media type from its magic bytes, PNG when unknown.
+
+    Examples
+    --------
+    >>> _image_mime(b"\\xff\\xd8\\xff\\xe0rest")
+    'image/jpeg'
+    >>> _image_mime(b"RIFF\\x00\\x00\\x00\\x00WEBPVP8 ")
+    'image/webp'
+    """
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/png"
+
+
+def _relax_openai_payload(payload: dict[str, Any], error: str) -> bool:
+    """Drop or soften the field a 400 complains about; return whether one changed.
+
+    ``temperature`` goes first when the error names it: the server then uses
+    the model's own default. ``response_format`` steps down from
+    ``json_schema`` to ``json_object``, then disappears.
+
+    Examples
+    --------
+    >>> p = {"temperature": 0.2, "response_format": {"type": "json_schema"}}
+    >>> _relax_openai_payload(p, "temperature must be 1.0"), "temperature" in p
+    (True, False)
+    >>> _relax_openai_payload(p, "bad request"), p["response_format"]
+    (True, {'type': 'json_object'})
+    >>> _relax_openai_payload(p, "bad request"), "response_format" in p
+    (True, False)
+    >>> _relax_openai_payload(p, "bad request")
+    False
+    """
+    if "temperature" in payload and "temperature" in error.lower():
+        del payload["temperature"]
+        return True
+    fmt = payload.get("response_format")
+    if isinstance(fmt, dict) and fmt.get("type") == "json_schema":
+        payload["response_format"] = {"type": "json_object"}
+        return True
+    if fmt is not None:
+        del payload["response_format"]
+        return True
+    return False
+
+
+def _openai_content_text(content: Any) -> str:
+    """Return the answer text of a chat message, leaving any reasoning out.
+
+    ``content`` is a string on most servers. Some (Mistral's API for its
+    reasoning models) send a list of typed parts instead, ``thinking`` then
+    ``text``; only the ``text`` parts are the answer.
+
+    Examples
+    --------
+    >>> _openai_content_text("Bonjour")
+    'Bonjour'
+    >>> _openai_content_text([{"type": "thinking", "thinking": "..."},
+    ...                       {"type": "text", "text": "Bonjour"}])
+    'Bonjour'
+    >>> _openai_content_text(None)
+    ''
+    """
+    if content is None:
+        return ""
+    if isinstance(content, list):
+        return "".join(
+            str(part.get("text", ""))
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+    return str(content)
+
+
 def _chat_openai(
     prompt: str,
     *,
@@ -727,11 +851,12 @@ def _chat_openai(
         content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
         for img_bytes in images:
             b64 = base64.b64encode(img_bytes).decode()
-            # Data URI format required by the vision spec
+            # Data URI format required by the vision spec, with the image's
+            # real type: a strict server rejects a JPEG labelled PNG.
             content.append(
                 {
                     "type": "image_url",
-                    "image_url": {"url": f"data:image/png;base64,{b64}"},
+                    "image_url": {"url": f"data:{_image_mime(img_bytes)};base64,{b64}"},
                 }
             )
         messages.append({"role": "user", "content": content})
@@ -762,6 +887,16 @@ def _chat_openai(
 
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=_timeout())
+        # A 400 often names a field this server or this model will not take:
+        # some servers know only `json_object` or no `response_format` at all,
+        # some models accept a single temperature (Mistral 5 Nano wants 1.0).
+        # Step down one field at a time rather than fail; the caller parses the
+        # answer best-effort either way.
+        for _ in range(3):
+            if resp.status_code != 400 or not _relax_openai_payload(payload, resp.text):
+                break
+            logger.info(f"Server refused a field, retrying without it:\n\t{url}\n\t{resp.text[:300]}")
+            resp = requests.post(url, json=payload, headers=headers, timeout=_timeout())
         resp.raise_for_status()
     except requests.RequestException as exc:
         logger.error(f"OpenAI-compat request failed:\n\t{url}\n\t{exc}")
@@ -769,8 +904,8 @@ def _chat_openai(
 
     data = resp.json()
     try:
-        text = str(data["choices"][0]["message"]["content"])
-    except (KeyError, IndexError) as exc:
+        text = _openai_content_text(data["choices"][0]["message"]["content"])
+    except (KeyError, IndexError, TypeError) as exc:
         logger.error(f"Malformed completion response: {data!r}")
         raise RuntimeError(f"Malformed completion response: {data!r}") from exc
 
@@ -1227,7 +1362,8 @@ def _resolve_target(
         return backend, base_url, model or engine_model, transport, engine_kind_dict
     resolved = _resolve_model(model, images)
     backend = _backend()
-    return backend, None, resolved, backend, None
+    transport = "openai" if backend in _OPENAI_COMPATIBLE else backend
+    return backend, None, resolved, transport, None
 
 
 # Wire-format transport per backend name, for backends whose transport name
@@ -1593,6 +1729,7 @@ def chat(
             _emit(
                 {
                     "backend": backend,
+                    "local": _is_local_url(base_url or _base_url()),
                     "model": resolved_model,
                     "kind": resolved_kind,
                     "in_chars": len(send_prompt),
@@ -1624,6 +1761,7 @@ def chat(
         _emit(
             {
                 "backend": backend,
+                "local": _is_local_url(base_url or _base_url()),
                 "model": resolved_model,
                 "kind": resolved_kind,
                 "in_chars": len(send_prompt),
@@ -1796,12 +1934,13 @@ def chat_stream(
         None,
         kind,
     )
-    if transport != "ollama":
+    if transport not in ("ollama", "openai"):
         raise RuntimeError(
-            f"chat_stream() speaks Ollama's streaming protocol and the resolved "
-            f"backend is {backend!r}. Use chat() there, or set "
-            f"SPREZZATURE_LLM_BACKEND=ollama. Falling back to a whole answer "
-            f"silently would make a latency measurement lie about its own mode."
+            f"chat_stream() speaks the OpenAI and Ollama streaming protocols and "
+            f"the resolved backend is {backend!r}. Use chat() there, or point "
+            f"BEST_LLM_BACKEND at an OpenAI-compatible server. Falling back to a "
+            f"whole answer silently would make a latency measurement lie about "
+            f"its own mode."
         )
 
     # The outbound half is identical to chat()'s: on by default for every
@@ -1813,28 +1952,59 @@ def chat_stream(
 
         _safety.check_text(prompt, direction="outbound")
 
-    payload: dict[str, Any] = {
-        "model": resolved_model,
-        "prompt": prompt,
-        "stream": True,
-        "options": {"temperature": temperature},
-    }
-    if system:
-        payload["system"] = system
-
-    url = f"{(base_url or resolved_base_url or _base_url()).rstrip('/')}/api/generate"
+    root = (base_url or resolved_base_url or _base_url()).rstrip("/")
+    headers: dict[str, str] = {}
+    payload: dict[str, Any]
+    if transport == "openai":
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": prompt})
+        payload = {
+            "model": resolved_model,
+            "messages": messages,
+            "temperature": temperature,
+            "stream": True,
+            # Ask for the token counts in the last event; a server that does
+            # not know the option ignores it and the counts stay None.
+            "stream_options": {"include_usage": True},
+        }
+        url = f"{root}/chat/completions" if root.endswith("/v1") else f"{root}/v1/chat/completions"
+        if key := _api_key():
+            headers["Authorization"] = f"Bearer {key}"
+    else:
+        payload = {
+            "model": resolved_model,
+            "prompt": prompt,
+            "stream": True,
+            "options": {"temperature": temperature},
+        }
+        if system:
+            payload["system"] = system
+        url = f"{root}/api/generate"
     t0 = time.perf_counter()
     try:
-        response = requests.post(url, json=payload, timeout=_timeout(), stream=True)
+        response = requests.post(url, json=payload, headers=headers, timeout=_timeout(), stream=True)
+        if transport == "openai" and response.status_code == 400:
+            # Same field-by-field step down as chat(), for a model that takes
+            # one temperature only.
+            if _relax_openai_payload(payload, response.text):
+                response.close()
+                response = requests.post(
+                    url, json=payload, headers=headers, timeout=_timeout(), stream=True
+                )
         response.raise_for_status()
     except requests.RequestException as exc:
-        message = _ollama_failure(url, resolved_model, exc)
-        logger.error(f"Ollama streaming request failed:\n\t{url}\n\t{message}")
+        message = (
+            _ollama_failure(url, resolved_model, exc)
+            if transport == "ollama"
+            else f"OpenAI-compat streaming request to {url} failed: {exc}"
+        )
+        logger.error(f"Streaming request failed:\n\t{url}\n\t{message}")
         # A failed stream is still a call that happened, and the ledger is only
         # worth consulting if it records the failures too.
         _emit(
             {
                 "backend": backend,
+                "local": _is_local_url(root or _base_url()),
                 "model": resolved_model,
                 "kind": kind or "llm",
                 "in_chars": len(prompt),
@@ -1857,6 +2027,33 @@ def chat_stream(
     try:
         for line in response.iter_lines(decode_unicode=True):
             if not line:
+                continue
+            if transport == "openai":
+                # Server-sent events: `data: {json}` lines, closed by
+                # `data: [DONE]`. Other SSE fields (`event:`, `:` comments)
+                # carry nothing we use.
+                if not line.startswith("data:"):
+                    continue
+                body = line[5:].strip()
+                if body == "[DONE]":
+                    final = final or {"done": True}
+                    break
+                try:
+                    event = json.loads(body)
+                except json.JSONDecodeError:
+                    break
+                for choice in event.get("choices") or []:
+                    piece = _openai_content_text((choice.get("delta") or {}).get("content"))
+                    if piece:
+                        seen.append(piece)
+                        yield piece
+                if usage := event.get("usage"):
+                    # Mapped onto Ollama's names, which the ledger write reads.
+                    final = {
+                        "done": True,
+                        "prompt_eval_count": usage.get("prompt_tokens"),
+                        "eval_count": usage.get("completion_tokens"),
+                    }
                 continue
             try:
                 event = json.loads(line)
@@ -1901,6 +2098,7 @@ def chat_stream(
         _emit(
             {
                 "backend": backend,
+                "local": _is_local_url(root or _base_url()),
                 "model": resolved_model,
                 "kind": kind or "llm",
                 "in_chars": len(prompt),
@@ -1928,13 +2126,29 @@ def chat_stream(
         _safety.check_text("".join(seen), direction="inbound")
 
 
+def _embed_openai(text: str, model: str) -> list[float]:
+    """Return ``data[0].embedding`` from ``POST /v1/embeddings``."""
+    import requests
+
+    base = _base_url().rstrip("/")
+    url = f"{base}/embeddings" if base.endswith("/v1") else f"{base}/v1/embeddings"
+    headers = {"Authorization": f"Bearer {key}"} if (key := _api_key()) else {}
+    try:
+        resp = requests.post(url, json={"model": model, "input": text}, headers=headers, timeout=120)
+        resp.raise_for_status()
+        vector = resp.json()["data"][0]["embedding"]
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
+        logger.error(f"OpenAI-compat embedding failed:\n\t{url}\n\t{exc}")
+        raise RuntimeError(f"OpenAI-compat embedding request to {url} failed: {exc}") from exc
+    return [float(x) for x in vector]
+
+
 def embed(text: str, model: str | None = None) -> list[float]:
     """
     Return an embedding vector for the given text.
 
-    Only the Ollama backend is supported for embeddings. The OpenAI-compatible
-    embedding endpoint (``/v1/embeddings``) is not yet implemented because the
-    retrieval use case is not yet in scope.
+    Sent to ``/v1/embeddings`` on an OpenAI-compatible backend (the default),
+    or to Ollama's own ``/api/embeddings`` when the backend is ``ollama``.
 
     Which model, and why the default is probably not the one you want
     -----------------------------------------------------------------
@@ -1984,10 +2198,12 @@ def embed(text: str, model: str | None = None) -> list[float]:
     import requests
 
     backend = _backend()
+    if backend in _OPENAI_COMPATIBLE:
+        return _embed_openai(text, model or _text_model())
     if backend != "ollama":
-        logger.error(f"embed() unsupported on backend {backend!r} (ollama only)")
+        logger.error(f"embed() unsupported on backend {backend!r}")
         raise NotImplementedError(
-            f"embed() is only supported with the 'ollama' backend; current backend is {backend!r}."
+            f"embed() needs an OpenAI-compatible or Ollama backend; current backend is {backend!r}."
         )
 
     payload = {

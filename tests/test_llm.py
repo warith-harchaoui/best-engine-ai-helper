@@ -23,6 +23,18 @@ import requests
 from best_engine_ai_helper import llm as _llm
 
 
+@pytest.fixture(autouse=True)
+def _ollama_unless_a_test_says_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Most tests here exercise Ollama's own protocol, no longer the default.
+
+    The default backend is the OpenAI wire format. Set through the legacy
+    variable, the lowest env precedence, so a test that picks a backend with
+    either spelling still wins.
+    """
+    monkeypatch.delenv("BEST_LLM_BACKEND", raising=False)
+    monkeypatch.setenv("SPREZZATURE_LLM_BACKEND", "ollama")
+
+
 def _resp(json_value: dict[str, Any]) -> MagicMock:
     r = MagicMock()
     r.json.return_value = json_value
@@ -163,7 +175,7 @@ def test_chat_langchain_backend_observers_and_embed(monkeypatch: pytest.MonkeyPa
     with patch("requests.post", return_value=_resp({})):
         with pytest.raises(RuntimeError):
             _llm.embed("hi")
-    monkeypatch.setenv("SPREZZATURE_LLM_BACKEND", "openai")
+    monkeypatch.setenv("SPREZZATURE_LLM_BACKEND", "anthropic")
     with pytest.raises(NotImplementedError):
         _llm.embed("hi")
 
@@ -554,7 +566,7 @@ def test_chat_stream_yields_each_piece_as_it_arrives(monkeypatch):
 
     captured = {}
 
-    def fake_post(url, json=None, timeout=None, stream=None):
+    def fake_post(url, json=None, headers=None, timeout=None, stream=None):
         captured["url"] = url
         captured["payload"] = json
         captured["stream"] = stream
@@ -577,7 +589,7 @@ def test_chat_stream_stops_at_done(monkeypatch):
 
     from best_engine_ai_helper import llm
 
-    def fake_post(url, json=None, timeout=None, stream=None):
+    def fake_post(url, json=None, headers=None, timeout=None, stream=None):
         return _FakeStream(["un", "deux"])
 
     monkeypatch.setattr(requests, "post", fake_post)
@@ -593,7 +605,7 @@ def test_chat_stream_refuses_a_backend_it_cannot_stream(monkeypatch):
     """
     from best_engine_ai_helper import llm
 
-    monkeypatch.setitem(__import__("os").environ, "SPREZZATURE_LLM_BACKEND", "openai")
+    monkeypatch.setitem(__import__("os").environ, "SPREZZATURE_LLM_BACKEND", "anthropic")
     with pytest.raises(RuntimeError, match="chat_stream"):
         list(llm.chat_stream("x", safety=False))
 
@@ -610,7 +622,7 @@ def test_a_missing_model_is_named_rather_than_blamed_on_the_url(monkeypatch):
     class _Response:
         status_code = 404
 
-    def fake_post(url, json=None, timeout=None, stream=None):
+    def fake_post(url, json=None, headers=None, timeout=None, stream=None):
         error = requests.HTTPError("404 Client Error: Not Found")
         error.response = _Response()
         raise error
