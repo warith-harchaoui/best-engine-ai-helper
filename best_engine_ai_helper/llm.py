@@ -895,7 +895,9 @@ def _chat_openai(
         for _ in range(3):
             if resp.status_code != 400 or not _relax_openai_payload(payload, resp.text):
                 break
-            logger.info(f"Server refused a field, retrying without it:\n\t{url}\n\t{resp.text[:300]}")
+            logger.info(
+                f"Server refused a field, retrying without it:\n\t{url}\n\t{resp.text[:300]}"
+            )
             resp = requests.post(url, json=payload, headers=headers, timeout=_timeout())
         resp.raise_for_status()
     except requests.RequestException as exc:
@@ -1982,7 +1984,9 @@ def chat_stream(
         url = f"{root}/api/generate"
     t0 = time.perf_counter()
     try:
-        response = requests.post(url, json=payload, headers=headers, timeout=_timeout(), stream=True)
+        response = requests.post(
+            url, json=payload, headers=headers, timeout=_timeout(), stream=True
+        )
         if transport == "openai" and response.status_code == 400:
             # Same field-by-field step down as chat(), for a model that takes
             # one temperature only.
@@ -2134,7 +2138,9 @@ def _embed_openai(text: str, model: str) -> list[float]:
     url = f"{base}/embeddings" if base.endswith("/v1") else f"{base}/v1/embeddings"
     headers = {"Authorization": f"Bearer {key}"} if (key := _api_key()) else {}
     try:
-        resp = requests.post(url, json={"model": model, "input": text}, headers=headers, timeout=120)
+        resp = requests.post(
+            url, json={"model": model, "input": text}, headers=headers, timeout=120
+        )
         resp.raise_for_status()
         vector = resp.json()["data"][0]["embedding"]
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:

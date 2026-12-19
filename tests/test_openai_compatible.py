@@ -147,12 +147,15 @@ def test_streaming_reads_server_sent_events(monkeypatch: pytest.MonkeyPatch) -> 
         ": keep-alive",
         chunk("Bon"),
         chunk("jour"),
-        "data: " + json.dumps({"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}),
+        "data: "
+        + json.dumps({"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}),
         "data: [DONE]",
     ]
     captured: dict[str, Any] = {}
 
-    def post(url: str, json: Any = None, headers: Any = None, timeout: Any = None, stream: Any = None) -> _SSE:
+    def post(
+        url: str, json: Any = None, headers: Any = None, timeout: Any = None, stream: Any = None
+    ) -> _SSE:
         captured.update(url=url, json=json)
         return _SSE(lines)
 
