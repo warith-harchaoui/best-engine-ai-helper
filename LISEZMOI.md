@@ -965,6 +965,18 @@ export BEST_LLM_BASE_URL=http://localhost:11434
 Les projets qui utilisent le modèle sélectionné sourcent ce fichier ou lisent le
 `config.json` correspondant.
 
+Ces tags sont le choix du catalogue pour la machine : `ensure` (modèle B) résout donc toujours chaque brief contre le catalogue. Pour que votre propre modèle l'emporte partout, `ensure` compris, épinglez-le :
+
+```sh
+export BEST_LLM_BACKEND=openai                 # tout serveur compatible OpenAI
+export BEST_LLM_BASE_URL=http://127.0.0.1:8080 # llama-server, vLLM, LM Studio…
+export BEST_LLM_TEXT=my-model
+export BEST_LLM_VISION=my-model
+export BEST_LLM_PINNED=1
+```
+
+Les mêmes clés valent dans `~/.best-engine-ai-helper/config.json`. Un `pull` ultérieur réécrit ce fichier et retire l'épingle.
+
 ### Modèle B : un moteur par projet, résolu depuis un brief ajusté
 
 Un projet connaît en général sa tâche plus précisément qu'un défaut valable pour toute la machine, puis la qualité du choix dépend de la précision avec laquelle cette tâche est décrite : c'est le texte de la tâche qui se traduit en axe de score, puis qui décide si un VLM est nécessaire (voir [Comment fonctionne la sélection](#comment-fonctionne-la-sélection)).
