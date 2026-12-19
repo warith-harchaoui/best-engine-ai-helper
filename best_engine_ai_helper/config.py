@@ -152,6 +152,36 @@ def _resolve(keys: tuple[str, ...], default: str, config: dict[str, Any] | None)
     return default
 
 
+def selected_models() -> dict[str, str] | None:
+    """Return the model selection the user made, or ``None`` when nobody chose.
+
+    A selection is a ``BEST_LLM_TEXT`` / ``BEST_LLM_VISION`` (or legacy
+    ``SPREZZATURE_LLM_*``) value in the environment or in the persisted
+    ``config.json``. The built-in defaults are not a selection. When either tag
+    is chosen, the other one resolves by its usual precedence, so a user who
+    names one model for both gets it for both.
+
+    Returns
+    -------
+    dict or None
+        ``{"backend", "base_url", "text", "vision"}`` when a tag was chosen,
+        else ``None``.
+    """
+    cfg = load_config()
+    chosen = any(
+        os.environ.get(key) or (isinstance(cfg.get(key), str) and cfg.get(key))
+        for key in (*_TEXT_KEYS, *_VISION_KEYS)
+    )
+    if not chosen:
+        return None
+    return {
+        "backend": _resolve(_BACKEND_KEYS, DEFAULT_BACKEND, cfg).lower(),
+        "base_url": _resolve(_BASE_URL_KEYS, DEFAULT_BASE_URL, cfg).rstrip("/"),
+        "text": _resolve(_TEXT_KEYS, DEFAULT_TEXT_MODEL, cfg),
+        "vision": _resolve(_VISION_KEYS, DEFAULT_VISION_MODEL, cfg),
+    }
+
+
 def text_model() -> str:
     """Return the model tag to use for text-only prompts (lint, summaries, …).
 

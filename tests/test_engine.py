@@ -587,3 +587,32 @@ def test_no_false_warning_when_schemas_were_never_wanted(
     with caplog.at_level(logging.WARNING, logger="os_helper"):
         _resolve_with(tmp_path, structured_output=False)
     assert not [r for r in caplog.records if "structured JSON output" in r.message]
+
+
+def test_a_chosen_model_beats_the_catalog(tmp_path, monkeypatch):
+    """`ensure` hands out the model the user named, not the catalog's pick.
+
+    Before 2026-12-19 a repo with a brief got the catalog's model for this
+    hardware (gemma3:12b on Ollama) while every tool calling `llm.chat`
+    directly used the one in BEST_LLM_*: two models in one suite.
+    """
+    from best_engine_ai_helper import engine as _engine
+
+    monkeypatch.setenv("BEST_LLM_TEXT", "mistral-5-nano")
+    monkeypatch.setenv("BEST_LLM_BASE_URL", "http://127.0.0.1:8080")
+    monkeypatch.setenv("BEST_LLM_BACKEND", "openai")
+    (tmp_path / "llm.brief.yaml").write_text("kind: both\n", encoding="utf-8")
+    d = _engine.ensure(tmp_path, write=False)
+    assert _engine.model_for(d, "llm") == ("openai", "http://127.0.0.1:8080", "mistral-5-nano")
+    assert d["vlm"]["model"]  # resolved by its own precedence, never empty
+
+
+def test_without_a_choice_the_catalog_still_decides(tmp_path, monkeypatch):
+    """No BEST_LLM_* anywhere: `resolve` keeps its hardware-driven path."""
+    from best_engine_ai_helper import config as _cfg
+
+    keys = ("BEST_LLM_TEXT", "BEST_LLM_VISION", "SPREZZATURE_LLM_TEXT", "SPREZZATURE_LLM_VISION")
+    for key in keys:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(_cfg, "load_config", lambda: {})
+    assert _cfg.selected_models() is None

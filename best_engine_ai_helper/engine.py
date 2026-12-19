@@ -41,6 +41,7 @@ from urllib.parse import urlparse
 
 import yaml
 
+from . import config as _config
 from .score import COMFORT_TPS, MAX_HEADROOM
 
 logger = logging.getLogger(__name__)
@@ -262,6 +263,40 @@ def resolve(
     )
 
 
+def _descriptor_from_selection(
+    spec: dict[str, Any], chosen: dict[str, str], endpoint: str | None
+) -> dict[str, Any]:
+    """Build an engine descriptor from the user's model selection, no catalog.
+
+    Parameters
+    ----------
+    spec : dict
+        The loaded brief; only its ``kind`` is read.
+    chosen : dict
+        :func:`config.selected_models` output.
+    endpoint : str or None
+        Server override; defaults to the selection's address.
+
+    Examples
+    --------
+    >>> d = _descriptor_from_selection({"kind": "vlm"}, {"backend": "openai",
+    ...     "base_url": "http://127.0.0.1:8080", "text": "m", "vision": "m"}, None)
+    >>> d["backend"], d["base_url"], d["vlm"]["model"], "llm" in d
+    ('openai', 'http://127.0.0.1:8080', 'm', False)
+    """
+    kinds = _kinds_from_brief(spec.get("kind", "both"))
+    descriptor: dict[str, Any] = {
+        "backend": chosen["backend"],
+        "base_url": endpoint or chosen["base_url"],
+        "selected_by": "user",
+    }
+    if "llm" in kinds:
+        descriptor["llm"] = {"model": chosen["text"]}
+    if "vlm" in kinds:
+        descriptor["vlm"] = {"model": chosen["vision"]}
+    return descriptor
+
+
 def _resolve_local(
     spec: dict[str, Any],
     *,
@@ -279,6 +314,15 @@ def _resolve_local(
     from .recommend import recommend as _recommend
 
     if backend == "auto":
+        # A model the user chose (BEST_LLM_TEXT / BEST_LLM_VISION, in the
+        # environment or saved by `pull`) beats the catalog's pick for this
+        # hardware: the same choice then reaches the tools that call
+        # `llm.chat` directly and the ones that go through `ensure`. Without
+        # this, a repo with a brief kept getting the catalog's model while
+        # every other tool used the one the user named.
+        chosen = _config.selected_models()
+        if chosen is not None:
+            return _descriptor_from_selection(spec, chosen, endpoint)
         backend = default_backend()
     if backend not in _VALID_BACKENDS:
         raise ValueError(f"backend must be one of {_VALID_BACKENDS} or 'auto', got {backend!r}")
