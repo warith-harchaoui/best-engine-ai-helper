@@ -1,6 +1,6 @@
 """Tests for the MCP surface (`best_engine_ai_helper.mcp`).
 
-FastAPI + fastapi-mcp are core dependencies. Importing
+FastAPI + fastmcp are core dependencies. Importing
 `best_engine_ai_helper.mcp` mounts an MCP endpoint onto the FastAPI app; this
 checks the endpoint is wired, that the HTTP API keeps serving alongside it,
 and that `main()` boots uvicorn on the configured host/port.
@@ -58,7 +58,7 @@ def test_the_description_names_every_half_of_what_the_tools_answer() -> None:
     exactly true and is the reason `/v1` is excluded: these tools decide, and
     never call.
     """
-    description = mcp_module.mcp.description or ""
+    description = mcp_module.mcp.instructions or ""
     lowered = description.lower()
 
     for promised in ("hardware", "local", "paid", "key", "catalogue"):

@@ -8,8 +8,8 @@ best paid cloud model for it alongside), ``/api/providers`` (which paid
 providers hold a usable key) and ``/api/browser/plan`` / ``/api/browser/choose``
 (which model a web page can run in the visitor's browser) as first-class tools — the same
 detect-then-recommend workflow the CLI's ``detect``/``recommend``/``report``
-commands expose. Uses `fastapi-mcp`
-(https://github.com/tadata-org/fastapi_mcp): one wrapper publishes the whole
+commands expose. Uses `fastmcp`
+(https://github.com/tadata-org/fastmcp): one wrapper publishes the whole
 existing HTTP surface, so the routes are never duplicated.
 
 **The `/v1` routes are excluded.** The same app serves an OpenAI-compatible
@@ -30,7 +30,10 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
-from fastapi_mcp import FastApiMCP
+from contextlib import asynccontextmanager
+
+from fastmcp import FastMCP
+from fastmcp.server.providers.openapi import MCPType
 
 # Reuse the exact same FastAPI app: MCP is a thin wrapper on top, no new routes.
 from best_engine_ai_helper.api import app
@@ -49,7 +52,7 @@ from best_engine_ai_helper.api import app
 # router appears there as one opaque entry, so walking the routes finds no
 # `/v1` path at all and the exclusion silently covers nothing (observed — the
 # first spelling of this list came back empty while the tools kept appearing).
-# The schema is also exactly what fastapi-mcp reads to build its tool list, so
+# The schema is also exactly what fastmcp reads to build its tool list, so
 # the two agree by construction, and a `/v1` route added later is excluded by
 # having been written rather than by somebody remembering this list.
 _INFERENCE_OPERATIONS = sorted(
@@ -60,8 +63,9 @@ _INFERENCE_OPERATIONS = sorted(
     if isinstance(operation, dict) and operation.get("operationId")
 )
 
-mcp = FastApiMCP(
-    app,
+_EXCLUDED_SET = set(_INFERENCE_OPERATIONS)
+mcp = FastMCP.from_fastapi(
+    app=app,
     name="best-engine-ai-helper",
     # This string is the ONLY thing an MCP host reads before deciding whether to
     # load these tools, so it has to describe what they actually do. It used to
@@ -72,7 +76,7 @@ mcp = FastApiMCP(
     # model call — the distinction worth stating is *no call*, not *no cloud*,
     # because a host told only the second one would never ask for the half of
     # the answer that prices a paid model.
-    description=(
+    instructions=(
         "best-engine-ai-helper MCP tools: detect this machine's hardware "
         "(CPU, RAM, GPU, accelerator, memory bandwidth), recommend the best "
         "local LLM/VLM engine(s) for a free-text task, and — in the same "
@@ -87,14 +91,24 @@ mcp = FastApiMCP(
         "Inference itself is reachable on the same port through the "
         "OpenAI-compatible `/v1` routes, which are deliberately not MCP tools."
     ),
-    exclude_operations=_INFERENCE_OPERATIONS,
+    route_map_fn=lambda route, _t: (
+        MCPType.EXCLUDE if route.operation_id in _EXCLUDED_SET else MCPType.TOOL
+    ),
 )
-# Newer fastapi-mcp splits mount() into transport-specific mount_http(); fall back to
-# the legacy mount() so a range of fastapi-mcp versions keeps working.
-if hasattr(mcp, "mount_http"):
-    mcp.mount_http()
-else:  # pragma: no cover - legacy fastapi-mcp
-    mcp.mount()
+_mcp_app = mcp.http_app(path="/mcp", json_response=True)
+_orig_lifespan = app.router.lifespan_context
+
+
+@asynccontextmanager
+async def _mcp_lifespan(target_app):
+    async with _orig_lifespan(target_app):
+        async with _mcp_app.lifespan(target_app):
+            yield
+
+
+app.router.lifespan_context = _mcp_lifespan
+for _route in _mcp_app.routes:
+    app.router.routes.append(_route)
 
 
 def main(argv: list[str] | None = None) -> None:
