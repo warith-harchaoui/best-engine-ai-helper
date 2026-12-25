@@ -4,6 +4,12 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-25
+
+### Changed
+
+- **Replaced `fastapi-mcp` (`mcp<2`) with `FastMCP`**, lifting the `mcp<2.0` cap across the whole AI Helpers suite. Python 3.11+ now uses `fastmcp>=4,<5` (native `mcp` 2.x), while Python 3.10 stays on `fastmcp>=3.4,<4`. Downstream helpers (`vocal-helper`, `speaker-helper`, `discussion-helper`, `md2star`, `standpoint`) can now install `fastmcp` 4.x / `mcp` 2.x without hitting a transitive `mcp<2` conflict.
+
 ## [1.14.1] - 2026-12-19
 
 1.14.0 was tagged but never uploaded to PyPI: it shipped one user's model choice as everyone's default. 1.14.1 takes its place.
