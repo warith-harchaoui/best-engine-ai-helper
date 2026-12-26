@@ -535,12 +535,16 @@ def test_the_mcp_surface_still_only_decides(monkeypatch: pytest.MonkeyPatch) -> 
     """Its description promises no model call happens inside its tools.
 
     Mounting an OpenAI-compatible surface on the same app would have made that
-    false by default — fastapi-mcp publishes every route it finds — so the
+    false by default — FastMCP publishes every route it finds — so the
     `/v1` operations are excluded, and this is the test that keeps them out.
+    The tool list is read the way an MCP host reads it, through ``list_tools``:
+    fastapi-mcp's ``.tools`` attribute left with the migration to FastMCP.
     """
+    import asyncio
+
     from best_engine_ai_helper import mcp as mcp_module
 
-    names = [tool.name for tool in mcp_module.mcp.tools]
+    names = [tool.name for tool in asyncio.run(mcp_module.mcp.list_tools())]
     assert names, "the MCP surface should still publish the decision tools"
     assert not [n for n in names if "v1" in n], names
     assert any("recommend" in n for n in names)
