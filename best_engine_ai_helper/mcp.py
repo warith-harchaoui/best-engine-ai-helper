@@ -30,7 +30,9 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.server.providers.openapi import MCPType
@@ -100,7 +102,7 @@ _orig_lifespan = app.router.lifespan_context
 
 
 @asynccontextmanager
-async def _mcp_lifespan(target_app):
+async def _mcp_lifespan(target_app: Any) -> AsyncIterator[None]:
     async with _orig_lifespan(target_app):
         async with _mcp_app.lifespan(target_app):
             yield
