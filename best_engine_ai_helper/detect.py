@@ -243,6 +243,9 @@ def compute_profile() -> dict[str, Any]:
       / :data:`_AMD_BANDWIDTH_GBS`, else None. This is the ceiling on decode
       throughput; token generation reads the whole active model from memory
       once per token, so tokens/s scales with it.
+    - ``two_dies``: True on a chip made of two bridged dies (Apple's Ultra),
+      which reaches less of its published bandwidth (see
+      :func:`score.practical_tokens_per_second`).
 
     Bandwidth is tabulated for Apple Silicon (per-chip) and for discrete
     NVIDIA/AMD GPUs (per-board, matched on the model name ``os_helper``
@@ -263,6 +266,7 @@ def compute_profile() -> dict[str, Any]:
             "accelerator": "gpu-metal",
             "chip": chip,
             "bandwidth_gbs": _apple_bandwidth_gbs(chip),
+            "two_dies": "Ultra" in (chip or ""),
         }
 
     if vendor in ("nvidia", "amd"):
@@ -278,9 +282,10 @@ def compute_profile() -> dict[str, Any]:
             "accelerator": "gpu-cuda" if vendor == "nvidia" else "gpu-rocm",
             "chip": name,
             "bandwidth_gbs": _bandwidth_from_table(name, table),
+            "two_dies": False,
         }
 
-    return {"accelerator": "cpu", "chip": None, "bandwidth_gbs": None}
+    return {"accelerator": "cpu", "chip": None, "bandwidth_gbs": None, "two_dies": False}
 
 
 # ---------------------------------------------------------------------------

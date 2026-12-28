@@ -359,7 +359,7 @@ les modèles qui tiennent, le meilleur score sur cet axe l'emporte.
 
 La génération est bornée par la bande passante mémoire : chaque jeton lit une fois le modèle actif en mémoire, donc le plafond est `bande passante ÷ taille`.
 
-Ce plafond est réduit à environ 65 % pour tenir compte de la mémoire de travail que le modèle garde en cours de génération — le *cache KV*, la trace de tout ce qu'il a déjà lu, pour ne pas le relire à chaque nouveau mot — puis des autres surcoûts.
+Une machine n'atteint pas ce plafond : la mémoire de travail du modèle en cours de génération (le *cache KV*, la trace de tout ce qu'il a déjà lu, pour ne pas le relire à chaque nouveau mot) puis les autres surcoûts en prennent une part. Sous llama.cpp, cette part varie d'une machine à l'autre. Une régression linéaire, ajustée sur 102 mesures publiées, transforme les deux chiffres de la fiche technique en débit mesuré en pratique (voir `practical_tokens_per_second`). Sous vLLM, le plafond est réduit à 75 %.
 
 `report` estime les jetons/s par candidat, puis propose une alternative plus légère avec plus rapide quand elle est presque aussi forte. Plus gros n'est pas toujours mieux : un modèle 72B qui tient tout juste peut tourner à quelques jetons/s, là où un 8-14B laisse de la marge puis va plusieurs fois plus vite.
 
@@ -376,13 +376,14 @@ Une machine chargée obtient alors un budget plus réaliste qu'une machine ident
 
 C'est désactivé par défaut pour deux raisons. Cela ajoute une sonde en direct (~0,1-0,5 s : `nvidia-smi`/`ioreg`, un ping Ollama local, un échantillon `psutil`). Puis cela rend la recommandation dépendante de cet instant précis plutôt que fonction déterministe du seul matériel — ce qui compte pour des rapports reproductibles comme pour la CI.
 
-**Sources.** Le plafond de l'ensemble de travail Metal d'Apple (documentation
-développeur Apple / apple-specs) ; la décomposition de la mémoire d'inférence
-poids + KV (15-20 %) + surcoûts (5-10 %) (guides de dimensionnement des LLM
-locaux) ; le décodage borné par la bande passante
-`jetons/s ≈ bande passante ÷ octets actifs × 0,5-0,8` (mesures communautaires
-llama.cpp / MLX). Les rapports exacts vivent en constantes documentées dans
-`score.py`.
+**Sources.** Le plafond de l'ensemble de travail Metal vient de la
+documentation développeur d'Apple (apple-specs). La décomposition de la mémoire
+d'inférence, poids + KV (15-20 %) + surcoûts (5-10 %), vient des guides de
+dimensionnement des LLM locaux. Le débit de décodage sous llama.cpp suit
+`jetons/s = 1,38 × (bande passante ÷ octets lus)^0,84`, 0,86 fois cela sur une
+puce à deux dies, ajusté sur les mesures de `data/decode_measurements.csv`. Les
+coefficients vivent dans `data/decode_regression.yaml`, les autres rapports en
+constantes documentées dans `score.py`.
 
 ### Le débit mesuré, puis pourquoi l'estimation demandait une correction
 

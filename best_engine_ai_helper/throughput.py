@@ -68,6 +68,13 @@ _USER_DIR = Path.home() / ".best-engine-ai-helper"
 #: Where measurements accumulate.
 _STORE_PATH = _USER_DIR / "measurements.yaml"
 
+#: The estimator a stored ``calibration_ratio`` was taken against. A ratio is
+#: measured over estimated, so it describes one estimator: those taken against
+#: the constant 0.65 efficiency would over-correct the fitted power law that
+#: replaced it. `calibration_factor` reads only the ratios of this estimator.
+#: Change it whenever `score.estimated_tokens_per_second` changes its formula.
+ESTIMATOR = "llama.cpp-power-law-1"
+
 #: Below this many sampled output tokens a throughput figure is noise rather
 #: than a measurement. A handful of tokens is dominated by the first-token
 #: latency the decode clock is supposed to exclude, and a model should never be
@@ -315,6 +322,7 @@ def record(
     row: dict[str, Any] = {"model": model, **measurement}
     if estimated_tps and estimated_tps > 0:
         row["estimated_tps"] = round(float(estimated_tps), 1)
+        row["estimator"] = ESTIMATOR
         measured = measurement.get("tokens_per_second")
         if isinstance(measured, (int, float)) and measured > 0:
             row["calibration_ratio"] = round(float(measured) / float(estimated_tps), 3)
@@ -364,8 +372,9 @@ def record(
             # figure actually kept -- pairing the old estimate with the new
             # measurement, or vice versa, would calibrate against a comparison
             # that never happened.
-            if estimated_tps and estimated_tps > 0 and "calibration_ratio" not in kept:
+            if estimated_tps and estimated_tps > 0 and kept.get("estimator") != ESTIMATOR:
                 kept["estimated_tps"] = round(float(estimated_tps), 1)
+                kept["estimator"] = ESTIMATOR
                 kept["calibration_ratio"] = round(float(old) / float(estimated_tps), 3)
             store[key] = kept
             return _write_store(store, path)
@@ -626,6 +635,7 @@ def calibration_factor(
         for row in load_measurements(store_path).values()
         if row.get("measured_on") == target
         and row.get("basis") == "eval_duration"
+        and row.get("estimator") == ESTIMATOR
         and isinstance(row.get("calibration_ratio"), (int, float))
         and float(row["calibration_ratio"]) > 0
     ]

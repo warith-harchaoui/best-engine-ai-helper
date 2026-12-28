@@ -470,7 +470,7 @@ def test_measuring_one_model_corrects_the_estimate_for_an_unmeasured_one(
 
     never_pulled = {"id": "never:8b", "kind": "llm", "ram_gb": 10.0}
     raw = score.estimated_tokens_per_second(never_pulled, 400.0, calibrated=False)
-    assert raw == 26.0  # 400 / 10 * 0.65
+    assert raw == score.practical_tokens_per_second(400.0, 10.0)
 
     # No measurement yet: calibration is a no-op, so nothing changes.
     assert score.estimated_tokens_per_second(never_pulled, 400.0) == raw
@@ -629,3 +629,28 @@ def test_a_window_survives_beside_a_throughput_sample(tmp_path: Any) -> None:
 
     assert throughput.measured_context_length("qwen3:8b", store) == 32768
     assert throughput.measured_tps("qwen3:8b", store_path=store) == 15.2
+
+
+def test_a_ratio_taken_against_another_estimator_is_not_applied(tmp_path: Path) -> None:
+    """A ratio is measured over estimated: it describes the estimator it was taken
+    against. Applied to the fitted power law, a ratio taken against the old
+    constant 0.65 would correct a bias the new estimate no longer has."""
+    store = tmp_path / "measurements.yaml"
+    store.write_text(
+        "old:8b@Apple M2 Max:\n"
+        "  model: old:8b\n"
+        "  measured_on: Apple M2 Max\n"
+        "  basis: eval_duration\n"
+        "  tokens_per_second: 15.2\n"
+        "  estimated_tps: 28.3\n"
+        "  calibration_ratio: 0.537\n",
+        encoding="utf-8",
+    )
+    assert throughput.calibration_factor(machine="Apple M2 Max", store_path=store) is None
+
+    base = {"basis": "eval_duration", "measured_on": "Apple M2 Max"}
+    throughput.record(
+        "new:8b", {**base, "tokens_per_second": 15.2}, store_path=store, estimated_tps=28.3
+    )
+    factor = throughput.calibration_factor(machine="Apple M2 Max", store_path=store)
+    assert factor is not None and factor[1] == 1  # the new row only

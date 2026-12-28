@@ -2,12 +2,12 @@
 
 Why
 ---
-The bandwidth estimate in `score.estimated_tokens_per_second` multiplies the
-roofline -- memory bandwidth over the bytes read per token -- by one constant
-efficiency. Published measurements say the efficiency is not constant: a small
-model on a wide bus reaches a smaller share of the roofline than a large model
-on a narrow one. A linear regression in log space captures that with two
-numbers,
+The bandwidth estimate in `score.estimated_tokens_per_second` used to multiply
+the roofline -- memory bandwidth over the bytes read per token -- by one
+constant efficiency, 0.65. Published measurements say the efficiency is not
+constant: a small model on a wide bus reaches a smaller share of the roofline
+than a large model on a narrow one. A linear regression in log space, with its
+bias, captures that with two numbers,
 
     log(tok/s) = intercept + slope * log(bandwidth_gbs / read_gb)
 

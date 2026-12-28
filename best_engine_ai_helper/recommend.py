@@ -205,6 +205,7 @@ def _candidate_row(
     min_tps: float = COMFORT_TPS,
     backend: str = "ollama",
     disk_read_gbs: float | None = None,
+    two_dies: bool = False,
 ) -> dict[str, Any]:
     """One catalog entry annotated with the four decision factors.
 
@@ -233,7 +234,7 @@ def _candidate_row(
         basis = entry.get("_tps_basis")
     else:
         tps = estimated_tokens_per_second(
-            entry, bandwidth_gbs, backend, disk_read_gbs=disk_read_gbs
+            entry, bandwidth_gbs, backend, disk_read_gbs=disk_read_gbs, two_dies=two_dies
         )
         basis = "estimated" if tps is not None else None
 
@@ -470,13 +471,23 @@ def recommend(
             # one layer down: without it `rank` cannot estimate at all, so
             # entries with no measurement came back with `_tps = None`.
             bandwidth_gbs=bandwidth,
+            two_dies=bool(compute.get("two_dies")),
             min_tps=min_tps,
             installed=installed,
             require_structured=require_structured,
             disk_read_gbs=disk_read_gbs,
         )
         rows = [
-            _candidate_row(e, budget, bandwidth, axis, min_tps, backend, disk_read_gbs)
+            _candidate_row(
+                e,
+                budget,
+                bandwidth,
+                axis,
+                min_tps,
+                backend,
+                disk_read_gbs,
+                two_dies=bool(compute.get("two_dies")),
+            )
             for e in ranked
         ]
         fitting = [r for r in rows if r["fits"]]
@@ -627,8 +638,9 @@ _SOURCES = [
     "unified memory (apple-specs, Metal docs).",
     "Inference RAM = weights + KV cache (15-20%) + overhead (5-10%), up to ~2x "
     "weights at long context (local-LLM sizing guides).",
-    "Decode is memory-bandwidth bound: tokens/s ~= bandwidth / active-model-bytes, "
-    "derated to ~50-80% real-world (llama.cpp / MLX benchmarks).",
+    "Decode is memory-bandwidth bound. Under llama.cpp, tokens/s ~= 1.38 x "
+    "(bandwidth / bytes read) ^ 0.84, a regression fitted on 102 published "
+    "measurements (data/decode_measurements.csv); under vLLM, 75% of bandwidth / bytes.",
 ]
 
 

@@ -359,8 +359,11 @@ Among fitting models, the highest benchmark on that axis wins.
 ### 4. Throughput (how fast will it generate?)
 
 Token generation is **memory-bandwidth bound**: each token reads the active
-model from memory once, so the ceiling is `bandwidth ÷ model-size`, derated to
-about 65% for KV-cache reads and overhead. `report` estimates tokens/s per
+model from memory once, so the ceiling is `bandwidth ÷ model-size`. Under
+llama.cpp, the share of that ceiling a machine reaches is not a constant. A
+linear regression, fitted on 102 published measurements, turns the two
+spec-sheet figures into the speed measured in practice (see
+`practical_tokens_per_second`). Under vLLM the ceiling is derated to 75%. `report` estimates tokens/s per
 candidate from the chip's memory bandwidth, and offers a lighter, faster
 alternative when one is nearly as strong. Bigger is not automatically better: a
 72B model that technically fits may run at a few tokens/s, while an 8-14B model
@@ -378,11 +381,13 @@ A busy or already-loaded machine then gets a smaller, more realistic budget than
 
 It is off by default for two reasons. It adds a short live probe (~0.1-0.5 s: `nvidia-smi`/`ioreg`, a local Ollama ping, a `psutil` sample), and it makes the recommendation depend on this exact moment rather than being a deterministic function of the hardware alone — which matters for reproducible reports and for CI.
 
-**Sources.** Apple Metal working-set cap (Apple developer docs / apple-specs);
-inference-memory breakdown weights + KV (15-20%) + overhead (5-10%) (local-LLM
-sizing guides); bandwidth-bound decode `tok/s ≈ bandwidth ÷ active-bytes × 0.5-0.8`
-(llama.cpp / MLX community benchmarks). The exact ratios live as documented
-constants in `score.py`.
+**Sources.** Apple's developer docs (apple-specs) set the Metal working-set
+cap. The inference-memory breakdown, weights + KV (15-20%) + overhead (5-10%),
+is taken from local-LLM sizing guides. Under llama.cpp, decode speed follows
+`tok/s = 1.38 × (bandwidth ÷ bytes read)^0.84`, 0.86 times that on a two-die
+chip, fitted on the measurements in `data/decode_measurements.csv`. The
+coefficients live in `data/decode_regression.yaml`, the other ratios as
+documented constants in `score.py`.
 
 ### Measured throughput, and why the estimate needed correcting
 

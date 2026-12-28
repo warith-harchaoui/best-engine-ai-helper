@@ -4,10 +4,20 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-28
+
 ### Added
 
 - **`practical_tokens_per_second(bandwidth_gbs, read_gb, two_dies=False)`** gives the single-stream llama.cpp decode speed a machine reaches in practice, from two figures: the bandwidth on its spec sheet and the size of the model file. The function applies a linear regression in log space, fitted with scikit-learn on 102 published measurements (the llama.cpp Apple Silicon table, 21 chips from M1 to M6, plus T4 and L4 runs of mixtures of experts). Held out one chip at a time, the regression lands within 5.9% of the measurement at the median and 21% at the 90th percentile; a fixed efficiency of 0.65 lands within 20% and 31%. Chips made of two dies (Apple's Ultra) reach 14% less of their published bandwidth, a term of the fit. The regression covers llama.cpp only, since no vLLM measurement went into it.
+- **`practical_read_budget_gb(bandwidth_gbs, tokens_per_second, two_dies=False)`**, the inverse: the most a token may read and still decode at a given speed.
 - `scripts/fit_decode_regression.py` refits `data/decode_regression.yaml` from `data/decode_measurements.csv`; `--check` fails when the coefficients no longer match the measurements. scikit-learn is a development dependency only, since the package reads two coefficients.
+
+### Changed
+
+- **The llama.cpp estimate follows the fitted regression.** `estimated_tokens_per_second`, and with it `rank`, `recommend`, `report` and the layer-streaming comparison, no longer multiplies the roofline by 0.65. Under the `ollama` backend it calls `practical_tokens_per_second`. A 10 GB model at 400 GB/s now reads 30.5 tok/s instead of 26.0. vLLM keeps its constant 0.75, since no vLLM measurement was fitted.
+- **`compute_profile()` reports `two_dies`**, true on an Apple Ultra. The estimate reads it on this machine.
+- **A stored calibration ratio names its estimator.** A ratio is a measurement divided by an estimate, so a ratio taken against the old constant would correct a bias the regression no longer has. `calibration_factor` reads only the ratios of the current estimator (`throughput.ESTIMATOR`), so measurements recorded before 1.15.0 stop correcting the estimate until the model is measured again.
+- The `report` footer and the README throughput section give the fitted formula instead of "derated to 50-80%".
 
 ## [1.14.3] - 2026-12-28
 

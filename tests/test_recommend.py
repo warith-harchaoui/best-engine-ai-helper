@@ -321,7 +321,7 @@ def test_markdown_marks_an_estimate_and_leaves_a_measurement_bare(
     md = recommend.to_markdown(report)
 
     assert "| 8* |" in md  # measured: the convention `candidates` already uses
-    assert "| ~22 |" in md  # estimated
+    assert "| ~26 |" in md  # estimated: 12 GB at 400 GB/s on the fitted power law
     assert "`*` marks a figure measured on this machine" in md
 
 

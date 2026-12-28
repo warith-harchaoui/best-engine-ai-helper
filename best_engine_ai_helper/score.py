@@ -91,35 +91,31 @@ _APPLE_SMALL_POOL_GB = 36.0
 _DISCRETE_VRAM_FRACTION = 0.92
 _CPU_RAM_FRACTION = 0.5
 
-# Real-world decode throughput as a fraction of the memory-bandwidth ceiling.
-# Token generation reads the active model once per token, so the ceiling is
+# Real-world decode throughput against the memory-bandwidth ceiling. Token
+# generation reads the active model once per token, so the ceiling is
 # bandwidth / model-bytes; attention over the KV cache, kernel launches, and
-# sampling pull the achieved rate down to roughly 50-80%.
+# sampling pull the achieved rate below it.
 #
-# The achieved fraction is NOT the same across backends, even on identical
+# The achieved share is NOT the same across backends, even on identical
 # hardware (confirmed on Ubuntu + discrete GPU: Ollama and vLLM do not decode
-# at the same speed for the same model). Two per-backend figures, both
-# deliberately conservative:
+# at the same speed for the same model):
 #
-# - Ollama (llama.cpp/GGML runtime): 0.65, a mid-conservative point across
-#   Apple Metal and CUDA. Source: llama.cpp / MLX community benchmarks; see
-#   references/CODING.md.
-# - vLLM (CUDA/ROCm only — see engine.default_backend): 0.75. PagedAttention
-#   avoids the KV-cache fragmentation and per-token allocation overhead that
-#   pulls llama.cpp's achieved rate down, and vLLM's CUDA-graph capture
-#   removes most Python/kernel-launch overhead from the decode step, so a
-#   single-stream vLLM decode tracks closer to the bandwidth ceiling. Source:
-#   vLLM project benchmarks (PagedAttention paper, vLLM blog); see
-#   references/CODING.md. This figure describes single-request decode, not
-#   vLLM's much larger *aggregate* throughput advantage under concurrent
-#   batched requests, which this single-model estimator does not model.
-_DECODE_EFFICIENCY = 0.65
+# - llama.cpp (Ollama): no constant. The share falls as the ceiling rises, and
+#   a two-die chip loses more of it; `practical_tokens_per_second` applies the
+#   power law fitted on 102 published measurements. It replaced a constant
+#   0.65, which held out one chip at a time missed by 20% at the median
+#   against 6% for the fit.
+# - vLLM (CUDA/ROCm only — see engine.default_backend): 0.75, with no
+#   measurement fitted yet. PagedAttention avoids the KV-cache fragmentation
+#   and per-token allocation overhead that pulls llama.cpp's achieved rate
+#   down, and vLLM's CUDA-graph capture removes most Python/kernel-launch
+#   overhead from the decode step, so a single-stream vLLM decode tracks
+#   closer to the bandwidth ceiling. Source: vLLM project benchmarks
+#   (PagedAttention paper, vLLM blog); see references/CODING.md. This figure
+#   describes single-request decode, not vLLM's much larger *aggregate*
+#   throughput advantage under concurrent batched requests, which this
+#   single-model estimator does not model.
 _VLLM_DECODE_EFFICIENCY = 0.75
-
-_DECODE_EFFICIENCY_BY_BACKEND: dict[str, float] = {
-    "ollama": _DECODE_EFFICIENCY,
-    "vllm": _VLLM_DECODE_EFFICIENCY,
-}
 
 # A mixture-of-experts model holds all its experts in memory but reads only the
 # routed ones per token, so its decode ceiling is set by the ACTIVE weights, not
@@ -188,6 +184,27 @@ def practical_tokens_per_second(
     roofline = bandwidth_gbs / read_gb
     scale = float(fit["intercept"]) + (float(fit["dies_term"]) if two_dies else 0.0)
     return round(math.exp(scale) * math.pow(roofline, float(fit["slope"])), 1)
+
+
+def practical_read_budget_gb(
+    bandwidth_gbs: float, tokens_per_second: float, *, two_dies: bool = False
+) -> float | None:
+    """The most GB a token may read and still decode at ``tokens_per_second``.
+
+    The inverse of :func:`practical_tokens_per_second`: what a machine can
+    afford to read per step (weights plus KV cache) before it falls under a
+    speed floor.
+
+    >>> budget = practical_read_budget_gb(400, 20)
+    >>> round(budget, 1), practical_tokens_per_second(400, budget)
+    (16.5, 20.0)
+    """
+    if bandwidth_gbs <= 0 or tokens_per_second <= 0:
+        return None
+    fit = decode_regression()
+    scale = float(fit["intercept"]) + (float(fit["dies_term"]) if two_dies else 0.0)
+    roofline = math.pow(tokens_per_second / math.exp(scale), 1.0 / float(fit["slope"]))
+    return bandwidth_gbs / roofline
 
 
 def active_size_b(entry: dict[str, Any]) -> float | None:
@@ -601,17 +618,19 @@ def estimated_tokens_per_second(
     calibrated: bool = True,
     *,
     disk_read_gbs: float | None = None,
+    two_dies: bool = False,
 ) -> float | None:
     """
     Estimate local decode throughput (tokens/s) for a model on this machine.
 
     Token generation is memory-bandwidth bound: each new token requires reading
     the model's active weights from memory once, so the ceiling is
-    ``bandwidth / model_bytes``. The estimate derates that ceiling by a
-    backend-specific decode efficiency (see
-    :data:`_DECODE_EFFICIENCY_BY_BACKEND`) to reflect KV-cache reads, kernel
-    overhead, and sampling. It describes steady-state generation, not the
-    compute-bound prefill of a long prompt.
+    ``bandwidth / model_bytes``. Under llama.cpp (``'ollama'``) that ceiling
+    goes through :func:`practical_tokens_per_second`, the power law fitted on
+    published measurements; under vLLM, for which no measurement was fitted,
+    it is derated by a constant efficiency (:data:`_VLLM_DECODE_EFFICIENCY`).
+    It describes steady-state generation, not the compute-bound prefill of a
+    long prompt.
 
     Parameters
     ----------
@@ -632,7 +651,10 @@ def estimated_tokens_per_second(
         closer to the bandwidth ceiling than llama.cpp's — confirmed to
         differ on identical Ubuntu + discrete-GPU hardware, not just a
         cross-platform artifact).
-
+    two_dies : bool
+        The chip is two dies bridged together (Apple's Ultra), which reach less
+        of their published bandwidth; see :func:`detect.compute_profile`. Read
+        under llama.cpp only.
     calibrated : bool
         Apply this machine's measured correction factor when one exists (see
         :func:`throughput.calibration_factor`). On by default: an estimate that
@@ -660,13 +682,13 @@ def estimated_tokens_per_second(
     --------
     >>> entry = {'id': 'a', 'ram_gb': 9.9, 'size_b': 14}
     >>> estimated_tokens_per_second(entry, 400.0, calibrated=False)
-    26.3
+    30.7
     >>> estimated_tokens_per_second(entry, None) is None
     True
     >>> # A mixture of experts decodes at the speed of what it routes to.
     >>> estimated_tokens_per_second(
     ...     {'id': 'qwen3-30b-a3b', 'ram_gb': 16.3, 'size_b': 30}, 400.0, calibrated=False)
-    79.8
+    78.1
     >>> # Same model, streamed off a 4 GB/s drive: a thousand times slower.
     >>> estimated_tokens_per_second(entry, 400.0, 'lightweight', disk_read_gbs=4.0)
     0.121
@@ -701,13 +723,16 @@ def estimated_tokens_per_second(
     # footprint itself — unknown is not a very small number.
     if ram <= 0 or not math.isfinite(ram):
         return None
-    efficiency = _DECODE_EFFICIENCY_BY_BACKEND.get(backend, _DECODE_EFFICIENCY)
     # A mixture of experts reads its routed experts only, not every resident
     # byte: see `decode_read_fraction`.
-    raw = bandwidth_gbs / (ram * decode_read_fraction(entry)) * efficiency
+    read_gb = ram * decode_read_fraction(entry)
+    if backend == "vllm":
+        raw = bandwidth_gbs / read_gb * _VLLM_DECODE_EFFICIENCY
+    else:
+        raw = practical_tokens_per_second(bandwidth_gbs, read_gb, two_dies=two_dies) or 0.0
 
     if calibrated:
-        # `_DECODE_EFFICIENCY` is an average over other people's hardware, so on
+        # The fit is an average over other people's hardware, so on
         # any one machine it carries a systematic bias. The bias belongs to the
         # machine much more than to the model, so correcting by it transfers:
         # having measured one model, every other estimate on this machine gets
@@ -1018,6 +1043,7 @@ def rank(
     installed: set[str] | None = None,
     require_structured: bool = True,
     disk_read_gbs: float | None = None,
+    two_dies: bool = False,
 ) -> list[dict[str, Any]]:
     """
     Return all candidates sorted by benchmark score, annotated with fit status.
@@ -1055,6 +1081,9 @@ def rank(
         Sequential disk read bandwidth from :func:`detect.disk_profile`, used
         only under ``backend='lightweight'``, where throughput is bounded by the
         drive rather than the memory bus.
+    two_dies : bool
+        The chip is two bridged dies (``compute_profile()["two_dies"]``); see
+        :func:`estimated_tokens_per_second`.
     min_tps : float or None
         Throughput floor in tokens/s. A candidate **measured** below it on this
         machine is demoted out of auto-selection, in the same way and for the
@@ -1134,7 +1163,7 @@ def rank(
             copy["_tps_basis"] = "measured"
         else:
             estimated = estimated_tokens_per_second(
-                entry, bandwidth_gbs, backend, disk_read_gbs=disk_read_gbs
+                entry, bandwidth_gbs, backend, disk_read_gbs=disk_read_gbs, two_dies=two_dies
             )
             copy["_tps"] = estimated
             copy["_tps_basis"] = "estimated" if estimated is not None else None

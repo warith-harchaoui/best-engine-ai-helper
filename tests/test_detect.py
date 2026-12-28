@@ -61,7 +61,12 @@ def test_compute_profile_all_vendors(monkeypatch: pytest.MonkeyPatch) -> None:
         "accelerator": "gpu-metal",
         "chip": "Apple M2 Max",
         "bandwidth_gbs": 400.0,
+        "two_dies": False,
     }
+    # Two bridged dies reach less of their published bandwidth; the estimate
+    # reads this flag (see score.practical_tokens_per_second).
+    monkeypatch.setattr(detect, "chip_name", lambda: "Apple M2 Ultra")
+    assert detect.compute_profile()["two_dies"] is True
 
     # Regression guard: before the NVIDIA/AMD bandwidth tables existed,
     # compute_profile() always returned bandwidth_gbs=None off Apple Silicon,
@@ -78,6 +83,7 @@ def test_compute_profile_all_vendors(monkeypatch: pytest.MonkeyPatch) -> None:
         "accelerator": "gpu-cuda",
         "chip": "NVIDIA GeForce RTX 4090",
         "bandwidth_gbs": 1008.0,
+        "two_dies": False,
     }
 
     monkeypatch.setattr(detect, "chip_vendor", lambda: "amd")
@@ -91,6 +97,7 @@ def test_compute_profile_all_vendors(monkeypatch: pytest.MonkeyPatch) -> None:
         "accelerator": "gpu-rocm",
         "chip": "Radeon RX 7900 XTX",
         "bandwidth_gbs": 960.0,
+        "two_dies": False,
     }
 
     # A brand-new SKU not yet in the table: chip is still reported, bandwidth
@@ -106,15 +113,26 @@ def test_compute_profile_all_vendors(monkeypatch: pytest.MonkeyPatch) -> None:
         "accelerator": "gpu-cuda",
         "chip": "NVIDIA RTX 9999",
         "bandwidth_gbs": None,
+        "two_dies": False,
     }
 
     # No GPU name at all (nvidia-smi returned nothing usable).
     monkeypatch.setattr(osh, "gpus", lambda: [])
     no_gpu_prof = detect.compute_profile()
-    assert no_gpu_prof == {"accelerator": "gpu-cuda", "chip": None, "bandwidth_gbs": None}
+    assert no_gpu_prof == {
+        "accelerator": "gpu-cuda",
+        "chip": None,
+        "bandwidth_gbs": None,
+        "two_dies": False,
+    }
 
     monkeypatch.setattr(detect, "chip_vendor", lambda: "cpu")
-    assert detect.compute_profile() == {"accelerator": "cpu", "chip": None, "bandwidth_gbs": None}
+    assert detect.compute_profile() == {
+        "accelerator": "cpu",
+        "chip": None,
+        "bandwidth_gbs": None,
+        "two_dies": False,
+    }
     monkeypatch.setattr(detect, "chip_vendor", lambda: "intel")
     intel_prof = detect.compute_profile()
     assert intel_prof["accelerator"] == "cpu" and intel_prof["chip"] is None

@@ -225,8 +225,13 @@ def _raw_estimate_for(tag: str) -> float | None:
     entry = next((e for e in _catalog.load_catalog() if e.get("id") == tag), None)
     if entry is None:
         return None
-    bandwidth = _detect.compute_profile().get("bandwidth_gbs")
-    return _score.estimated_tokens_per_second(entry, bandwidth, calibrated=False)
+    compute = _detect.compute_profile()
+    return _score.estimated_tokens_per_second(
+        entry,
+        compute.get("bandwidth_gbs"),
+        calibrated=False,
+        two_dies=bool(compute.get("two_dies")),
+    )
 
 
 def _report_measurement(meter: _throughput.Meter, tag: str) -> None:
@@ -426,7 +431,9 @@ def recommend_cmd(
 ) -> None:
     """Print ranked model candidates for this hardware (dry run, no pull)."""
     hw = _detect.available_memory()
-    bandwidth = _detect.compute_profile().get("bandwidth_gbs")
+    compute = _detect.compute_profile()
+    bandwidth = compute.get("bandwidth_gbs")
+    two_dies = bool(compute.get("two_dies"))
     # The catalog is a catalog of models; a backend can only run some of them.
     # Without this the table offered Ollama a model named by a directory slug it
     # cannot pull, and offered the streaming backend a GGUF tag it cannot read —
@@ -462,6 +469,7 @@ def recommend_cmd(
             application=application,
             load=load,
             bandwidth_gbs=bandwidth,
+            two_dies=two_dies,
             min_tps=min_tps,
             backend=backend,
             disk_read_gbs=disk.get("read_gbs"),
@@ -1498,7 +1506,9 @@ def pull_cmd(keep_failed: bool, vllm: bool, application: str | None, min_tps: fl
     from . import validate_vlm as _validate_vlm
 
     hw = _detect.available_memory()
-    bandwidth = _detect.compute_profile().get("bandwidth_gbs")
+    compute = _detect.compute_profile()
+    bandwidth = compute.get("bandwidth_gbs")
+    two_dies = bool(compute.get("two_dies"))
     entries = _catalog.load_catalog()
 
     # Rank VLM candidates; the best VLM also covers text tasks
@@ -1515,7 +1525,7 @@ def pull_cmd(keep_failed: bool, vllm: bool, application: str | None, min_tps: fl
     # models stay as a fallback. The sort is stable, so rank is preserved within
     # each group.
     def _too_slow(entry: dict[str, Any]) -> bool:
-        tps = _score.estimated_tokens_per_second(entry, bandwidth)
+        tps = _score.estimated_tokens_per_second(entry, bandwidth, two_dies=two_dies)
         return tps is not None and tps < min_tps
 
     fitting.sort(key=_too_slow)
@@ -2106,6 +2116,7 @@ def airllm_compare(
         hw=hw,
         disk=disk,
         bandwidth_gbs=compute.get("bandwidth_gbs"),
+        two_dies=bool(compute.get("two_dies")),
         kind="vlm" if kind == "vlm" else "llm",
         application=application,
         native_backend=native_backend or _engine.default_backend(),

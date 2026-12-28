@@ -13,7 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from best_engine_ai_helper.score import decode_regression, practical_tokens_per_second
+from best_engine_ai_helper.score import (
+    decode_regression,
+    practical_read_budget_gb,
+    practical_tokens_per_second,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 MEASUREMENTS = ROOT / "best_engine_ai_helper" / "data" / "decode_measurements.csv"
@@ -74,3 +78,13 @@ def test_nine_apple_measurements_in_ten_are_within_a_quarter():
 def test_more_bandwidth_is_never_slower():
     speeds = [practical_tokens_per_second(bw, 4.0) for bw in (100, 200, 400, 800)]
     assert speeds == sorted(speeds)
+
+
+@pytest.mark.parametrize("two_dies", [False, True])
+def test_the_read_budget_is_the_inverse_of_the_speed(two_dies):
+    for bandwidth, floor in ((400, 20), (819, 20), (120, 5)):
+        budget = practical_read_budget_gb(bandwidth, floor, two_dies=two_dies)
+        assert budget is not None
+        speed = practical_tokens_per_second(bandwidth, budget, two_dies=two_dies)
+        assert speed == pytest.approx(floor, abs=0.1)
+    assert practical_read_budget_gb(400, 0) is None

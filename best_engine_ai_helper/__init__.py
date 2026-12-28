@@ -121,6 +121,7 @@ from .score import (
     effective_budget,
     estimated_tokens_per_second,
     model_footprint_gb,
+    practical_read_budget_gb,
     practical_tokens_per_second,
     rank,
     select,
@@ -180,6 +181,7 @@ __all__ = [
     "usable_pool_gb",
     "estimated_tokens_per_second",
     "practical_tokens_per_second",
+    "practical_read_budget_gb",
     "decode_regression",
     "model_footprint_gb",
     "MAX_HEADROOM",
@@ -242,6 +244,6 @@ __all__ = [
     "resolve_family",
 ]
 
-__version__ = "1.14.3"
+__version__ = "1.15.0"
 __author__ = "Warith Harchaoui"
 __email__ = "warithmetics@deraison.ai"

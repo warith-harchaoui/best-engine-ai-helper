@@ -65,15 +65,20 @@ def test_moe_estimate_lands_within_a_factor_of_two(
 
 
 @pytest.mark.parametrize(("label", "bandwidth", "entry", "measured"), MOE_POINTS)
-def test_dense_reading_of_a_moe_was_off_by_more_than_2_5x(
+def test_dense_reading_of_a_moe_was_off_by_more_than_2x(
     label: str, bandwidth: float, entry: dict, measured: float
 ) -> None:
-    """The defect this replaces: reading every resident byte per token."""
+    """The defect this replaces: reading every resident byte per token.
+
+    It was more than 2.5x under a constant efficiency of 0.65; the fitted
+    power law credits a low ceiling with a larger share, so the dense reading
+    now misses by 2.4x to 6.3x.
+    """
     dense = {k: v for k, v in entry.items() if k != "active_b"}
     dense["id"] = "dense-twin"
     estimate = estimated_tokens_per_second(dense, bandwidth, calibrated=False)
     assert estimate is not None
-    assert measured / estimate > 2.5, (label, estimate, measured)
+    assert measured / estimate > 2.0, (label, estimate, measured)
 
 
 @pytest.mark.parametrize(("label", "bandwidth", "entry", "measured"), DENSE_POINTS)

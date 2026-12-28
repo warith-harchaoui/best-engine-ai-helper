@@ -1773,6 +1773,7 @@ def compare(
     prompt_tokens: int = 0,
     batch: int = 1,
     load: dict[str, Any] | None = None,
+    two_dies: bool = False,
 ) -> dict[str, Any]:
     """
     Native model versus streamed model, on the same machine, side by side.
@@ -1824,6 +1825,9 @@ def compare(
         itself part of the answer.
     load : dict or None
         Live load from :func:`detect.server_load`, applied to both budgets.
+    two_dies : bool
+        The chip is two bridged dies (``compute_profile()["two_dies"]``), for
+        the native side's estimate.
 
     Returns
     -------
@@ -1854,7 +1858,7 @@ def compare(
     >>> out["slowdown"] > 1000
     True
     >>> print(out["verdict"])  # doctest: +NORMALIZE_WHITESPACE
-    Streaming buys 12 benchmark points (86 vs 74) for 4751x the wait:
+    Streaming buys 12 benchmark points (86 vs 74) for 4412x the wait:
     3.4 h instead of 3 s for a 300-token answer.
     """
     from . import catalog as _catalog
@@ -1874,9 +1878,16 @@ def compare(
             backend=native_backend,
             load=load,
             bandwidth_gbs=bandwidth_gbs,
+            two_dies=two_dies,
         )
         for entry in ranked:
-            row = _candidate_row(entry, native_budget, bandwidth_gbs, application or "generalist")
+            row = _candidate_row(
+                entry,
+                native_budget,
+                bandwidth_gbs,
+                application or "generalist",
+                two_dies=two_dies,
+            )
             tps = row["est_tokens_per_s"]
             seconds = round(new_tokens / tps, 1) if tps else None
             native_rows.append(

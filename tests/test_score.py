@@ -147,11 +147,13 @@ def test_select_and_rank() -> None:
     assert chosen["id"] == priority_ranked[0]["id"]
     assert [r["id"] for r in priority_ranked] == ["capable-vlm", "incapable-vlm"]
 
-    # tok/s = bandwidth / ram * 0.65 efficiency; smaller model -> faster.
+    # tok/s follows the fitted power law of the roofline; smaller model -> faster.
     fast = score.estimated_tokens_per_second({"ram_gb": 8.0}, 400.0)
     slow = score.estimated_tokens_per_second({"ram_gb": 52.0}, 400.0)
     assert fast is not None and slow is not None and fast > slow
-    assert score.estimated_tokens_per_second({"ram_gb": 10.0}, 400.0) == pytest.approx(26.0)
+    assert score.estimated_tokens_per_second({"ram_gb": 10.0}, 400.0) == pytest.approx(
+        score.practical_tokens_per_second(400.0, 10.0)
+    )
     # No bandwidth or zero size -> not estimable.
     assert score.estimated_tokens_per_second({"ram_gb": 8.0}, None) is None
     assert score.estimated_tokens_per_second({"ram_gb": 0}, 400.0) is None

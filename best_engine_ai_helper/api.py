@@ -283,6 +283,7 @@ def lightweight(
         hw=hw,
         disk=disk,
         bandwidth_gbs=compute.get("bandwidth_gbs"),
+        two_dies=bool(compute.get("two_dies")),
         kind="vlm" if kind == "vlm" else "llm",
         native_backend=_default_backend(),
         new_tokens=answer_tokens,

@@ -34,7 +34,7 @@ def test_system_and_recommend_endpoints(client: TestClient) -> None:
         "hardware",
     }
     assert set(data["memory"]) == {"unified_gb", "vram_gb", "ram_gb"}
-    assert set(data["compute"]) == {"accelerator", "chip", "bandwidth_gbs"}
+    assert set(data["compute"]) == {"accelerator", "chip", "bandwidth_gbs", "two_dies"}
     assert data["memory_budget_gb"] > 0
     # "hardware" is the raw os_helper snapshot (cores, model names, VRAM, plus
     # live load: cpu.percent, available_ram_gb, disk, gpu_utilization_percent),
