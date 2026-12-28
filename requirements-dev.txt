@@ -1,4 +1,7 @@
 pytest>=8.0
+# The [mcp] extra, so tests/test_mcp.py runs in CI.
+fastmcp>=3.4,<4; python_version < '3.11'
+fastmcp>=4.0,<5; python_version >= '3.11'
 pytest-timeout>=2.3
 pytest-cov>=5.0
 ruff==0.15.21

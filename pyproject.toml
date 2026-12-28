@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "best-engine-ai-helper"
-version = "1.14.2"
+version = "1.14.3"
 description = "Pick and pull the best local LLM/VLM for the current hardware."
 authors = [{name = "Warith HARCHAOUI", email = "warithmetics@deraison.ai"}]
 license = {text = "BSD-3-Clause"}
@@ -36,15 +36,22 @@ dependencies = [
     "pyyaml>=6.0",
     "requests>=2.31",
     # FastAPI HTTP surface + minimal browser GUI (best_engine_ai_helper.api /
-    # .gui) and the MCP surface (best_engine_ai_helper.mcp) — both part of the
-    # default install, not opt-in extras.
+    # .gui), part of the default install. The MCP server needs `[mcp]` below.
     "fastapi>=0.111,<1",
     "uvicorn>=0.30,<1",
-    "fastmcp>=3.4,<4; python_version < '3.11'",
-    "fastmcp>=4.0,<5; python_version >= '3.11'",
 ]
 
 [project.optional-dependencies]
+# The MCP server (best_engine_ai_helper.mcp). It was core in 1.14.2, and that
+# pinned fastmcp 4, hence mcp >= 2.3, into every package that depends on this
+# one for its catalogue: the sprezzature bricks, which still declare mcp < 2,
+# became impossible for pip to install (resolution-too-deep). As an extra, it
+# reaches only the callers that run this package's own MCP server, and each
+# family keeps the mcp line it chose.
+mcp = [
+    "fastmcp>=3.4,<4; python_version < '3.11'",
+    "fastmcp>=4.0,<5; python_version >= '3.11'",
+]
 # Everything mode: cloud needs on top of core `requests` (already enough to
 # talk to any OpenAI-compatible/Anthropic/Gemini provider). Retry/backoff for
 # chat(retries=…), memoization for chat(cache=True), PII augmentation for the

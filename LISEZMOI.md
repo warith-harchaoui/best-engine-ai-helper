@@ -90,9 +90,9 @@ Il est publié sur PyPI avec une intégration continue verte à chaque envoi (ru
 - [Ollama](https://ollama.com) (nécessaire uniquement pour `pull`, `validate` et `env` ; pas
   requis pour `detect`, `recommend` ou `report`)
 - Tout le reste s'installe automatiquement : os-helper (détection matérielle),
-  PyYAML, click, requests, langdetect puis les surfaces FastAPI/MCP (`fastapi`,
-  `uvicorn`, `fastapi-mcp`). La CLI, la GUI, l'API HTTP puis le serveur MCP
-  font tous partie de l'installation par défaut. **Quelques mégaoctets, et
+  PyYAML, click, requests, langdetect puis les surfaces FastAPI (`fastapi`,
+  `uvicorn`). La CLI, la GUI et l'API HTTP font partie de l'installation par
+  défaut ; le serveur MCP demande `pip install 'best-engine-ai-helper[mcp]'`. **Quelques mégaoctets, et
   quelques secondes.**
 - **Exécuter un modèle s'active ; en choisir un, non.** Le moteur d'apprentissage profond — torch, transformers, accelerate, safetensors, puis diffusers pour les images — vit derrière `[lightweight]` puis `[imagine]`.
 
@@ -245,9 +245,11 @@ best-engine-ai-helper serve
 ```
 
 Les mêmes points d'accès `/api/system`, `/api/recommend` et `/api/activity`
-sont aussi accessibles comme outils MCP pour tout hôte agentique compatible :
+sont aussi accessibles comme outils MCP pour tout hôte agentique compatible,
+une fois l'extra `[mcp]` installé :
 
 ```sh
+pip install 'best-engine-ai-helper[mcp]'
 best-engine-ai-helper-mcp        # -> http://127.0.0.1:8000 (MCP sur /mcp)
 ```
 

@@ -4,6 +4,12 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+## [1.14.3] - 2026-12-28
+
+### Fixed
+
+- **`fastmcp` moves to a `[mcp]` extra.** In 1.14.2 it was core, so every package that depends on this one for its catalogue inherited `fastmcp` 4, hence `mcp>=2.3`, on Python 3.11+. The sprezzature bricks, which declare `mcp<2.0`, became impossible for pip to install (`resolution-too-deep`; uv fell back to 1.14.1). The base install no longer pins any `mcp`. The MCP server needs `pip install 'best-engine-ai-helper[mcp]'`, which keeps the 1.14.2 split (`fastmcp>=4,<5` on Python 3.11+, `>=3.4,<4` on 3.10), so the AI Helpers that moved to `mcp` 2.x stay installable alongside.
+
 ## [1.14.2] - 2026-12-25
 
 ### Changed

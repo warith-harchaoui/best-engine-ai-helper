@@ -18,6 +18,7 @@ description below untrue: an MCP host would gain a tool that runs a model, when
 the point of this surface is that it decides and never calls. A host that wants
 inference has the OpenAI protocol for it, on the same port.
 
+Needs the ``[mcp]`` extra (``pip install 'best-engine-ai-helper[mcp]'``).
 Run the server (HTTP API + MCP endpoint at ``/mcp``)::
 
     best-engine-ai-helper-mcp                 # console entry point
@@ -34,8 +35,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastmcp import FastMCP
-from fastmcp.server.providers.openapi import MCPType
+try:
+    from fastmcp import FastMCP
+    from fastmcp.server.providers.openapi import MCPType
+except ImportError as exc:  # the [mcp] extra is not installed
+    raise ImportError(
+        "best-engine-ai-helper's MCP server needs the [mcp] extra: "
+        "pip install 'best-engine-ai-helper[mcp]'"
+    ) from exc
 
 # Reuse the exact same FastAPI app: MCP is a thin wrapper on top, no new routes.
 from best_engine_ai_helper.api import app

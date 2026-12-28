@@ -85,9 +85,9 @@ It ships on PyPI with a green CI gate on every push (ruff and the fast tests), b
 - Python 3.10 or later
 - [Ollama](https://ollama.com) (needed for `pull`, `validate`, `env`; not for `detect`, `recommend`, or `report`)
 - Everything else installs automatically: os-helper (hardware detection),
-  PyYAML, click, requests, langdetect and the FastAPI/MCP surfaces (`fastapi`,
-  `uvicorn`, `fastapi-mcp`). The CLI, GUI, HTTP API and MCP server are all part
-  of the default install. **It is a few megabytes and it installs in seconds.**
+  PyYAML, click, requests, langdetect and the FastAPI surfaces (`fastapi`,
+  `uvicorn`). The CLI, GUI and HTTP API are part of the default install; the
+  MCP server needs `pip install 'best-engine-ai-helper[mcp]'`. **It is a few megabytes and it installs in seconds.**
 - **Running a model is opt-in; choosing one is not.** The deep-learning runtime — torch, transformers, accelerate, safetensors, and diffusers for images — lives behind `[lightweight]` and `[imagine]`.
 
   It was core for three days, and the measurement is why it is not any more: that stack is 196 MB on a processor-only wheel, and gigabytes of `nvidia-*` payload when pip takes the CUDA build — which on Linux it does by default.
@@ -239,9 +239,11 @@ best-engine-ai-helper serve
 ```
 
 The same `/api/system`, `/api/recommend`, and `/api/activity` endpoints are
-also reachable as MCP tools for any MCP-aware agent host:
+also reachable as MCP tools for any MCP-aware agent host, once the `[mcp]`
+extra is installed:
 
 ```sh
+pip install 'best-engine-ai-helper[mcp]'
 best-engine-ai-helper-mcp        # -> http://127.0.0.1:8000 (MCP at /mcp)
 ```
 

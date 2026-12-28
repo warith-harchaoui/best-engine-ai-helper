@@ -1,6 +1,7 @@
 """Tests for the MCP surface (`best_engine_ai_helper.mcp`).
 
-FastAPI + fastmcp are core dependencies. Importing
+FastAPI is a core dependency and fastmcp comes with the [mcp] extra, which
+requirements-dev.txt installs; without it this module is skipped. Importing
 `best_engine_ai_helper.mcp` mounts an MCP endpoint onto the FastAPI app; this
 checks the endpoint is wired, that the HTTP API keeps serving alongside it,
 and that `main()` boots uvicorn on the configured host/port.
@@ -11,7 +12,9 @@ from __future__ import annotations
 import pytest
 from starlette import testclient as starlette_testclient
 
-from best_engine_ai_helper import mcp as mcp_module
+pytest.importorskip("fastmcp")
+
+from best_engine_ai_helper import mcp as mcp_module  # noqa: E402
 
 
 def test_mcp_mounted_api_served_and_main_boots(monkeypatch: pytest.MonkeyPatch) -> None:
