@@ -117,9 +117,11 @@ from .recommend import parse_task, to_markdown, write_report
 from .recommend import recommend as recommend_engines
 from .score import (
     MAX_HEADROOM,
+    decode_regression,
     effective_budget,
     estimated_tokens_per_second,
     model_footprint_gb,
+    practical_tokens_per_second,
     rank,
     select,
     usable_pool_gb,
@@ -177,6 +179,8 @@ __all__ = [
     "effective_budget",
     "usable_pool_gb",
     "estimated_tokens_per_second",
+    "practical_tokens_per_second",
+    "decode_regression",
     "model_footprint_gb",
     "MAX_HEADROOM",
     # layer streaming (lightweight)

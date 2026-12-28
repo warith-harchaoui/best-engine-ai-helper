@@ -21,7 +21,10 @@ from __future__ import annotations
 import logging
 import math
 import re
+from pathlib import Path
 from typing import Any, Literal
+
+import yaml
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +137,57 @@ _MOE_SHARED_READ_FRACTION = 0.10
 # parameter count as the field's naming convention writes it. Anchored on a
 # separator so `e4b` (Gemma's "effective" size, a dense model) never matches.
 _ACTIVE_SUFFIX = re.compile(r"(?:^|[-_:/.])a(\d+(?:\.\d+)?)b(?=$|[-_:/.])", re.IGNORECASE)
+
+
+#: The power law fitted by `scripts/fit_decode_regression.py` on published
+#: single-stream llama.cpp decodes, read once on first use.
+_DECODE_REGRESSION: dict[str, Any] | None = None
+
+
+def decode_regression() -> dict[str, Any]:
+    """The fitted coefficients, their validation and the range they cover.
+
+    Read from ``data/decode_regression.yaml``, which the fitting script writes;
+    scikit-learn is needed to refit, never to read.
+    """
+    global _DECODE_REGRESSION
+    if _DECODE_REGRESSION is None:
+        path = Path(__file__).resolve().parent / "data" / "decode_regression.yaml"
+        _DECODE_REGRESSION = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return _DECODE_REGRESSION
+
+
+def practical_tokens_per_second(
+    bandwidth_gbs: float, read_gb: float, *, two_dies: bool = False
+) -> float | None:
+    """Single-stream llama.cpp decode speed from the figures a spec sheet gives.
+
+    ``bandwidth_gbs`` is the published memory bandwidth, ``read_gb`` the bytes
+    read per token (the file size of a dense model, the routed share of a
+    mixture of experts). The constant-efficiency roofline is replaced by the
+    power law fitted on published measurements: a narrow bus or a large model
+    reaches a larger share of its roofline than a wide bus with a small model.
+    ``two_dies`` marks a chip built from two bridged dies (Apple's Ultra),
+    which reaches less of its published bandwidth.
+
+    Held out one chip at a time, the fit lands within 6% of the measurement
+    at the median and 21% at the 90th percentile, against 20% and 31% for a
+    fixed efficiency (see ``decode_regression()``). It says nothing about
+    vLLM, for which no measurement was fitted.
+
+    >>> round(practical_tokens_per_second(400, 3.823))  # M2 Max, LLaMA 7B Q4_0: 61-66
+    68
+    >>> round(practical_tokens_per_second(800, 3.823, two_dies=True))  # M2 Ultra: 89-94
+    105
+    >>> practical_tokens_per_second(400, 0) is None
+    True
+    """
+    if bandwidth_gbs <= 0 or read_gb <= 0:
+        return None
+    fit = decode_regression()
+    roofline = bandwidth_gbs / read_gb
+    scale = float(fit["intercept"]) + (float(fit["dies_term"]) if two_dies else 0.0)
+    return round(math.exp(scale) * math.pow(roofline, float(fit["slope"])), 1)
 
 
 def active_size_b(entry: dict[str, Any]) -> float | None:

@@ -150,6 +150,7 @@ include = ["best_engine_ai_helper*"]
 [tool.setuptools.package-data]
 "best_engine_ai_helper" = [
     "data/*.yaml",
+    "data/*.csv",
     # The prompts namespace still lives in the YAML; the GUI's strings are in
     # the gettext catalogues beside it. Both have to be declared or neither
     # travels in the wheel — which is the bug this package shipped up to 1.5.0.

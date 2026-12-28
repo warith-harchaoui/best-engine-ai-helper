@@ -32,3 +32,6 @@ langchain-core>=0.3
 # of that claim is the SDK itself. Dev-only — nothing in the package imports
 # it, and the server speaks the protocol whether or not it is installed.
 openai>=1.40
+# scripts/fit_decode_regression.py refits data/decode_regression.yaml;
+# the package only reads the coefficients.
+scikit-learn>=1.5

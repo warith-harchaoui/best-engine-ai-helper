@@ -1,0 +1,20 @@
+# Written by scripts/fit_decode_regression.py from decode_measurements.csv.
+# Do not edit by hand: re-run the script after adding a measurement.
+runtime: llama.cpp
+formula: tok/s = exp(intercept + two_dies * dies_term) * (bandwidth_gbs / read_gb)
+  ** slope
+intercept: 0.3189
+slope: 0.8399
+dies_term: -0.151
+samples: 102
+chips: 21
+roofline_range:
+- 7.4
+- 321.2
+leave_one_chip_out_error:
+  median: 0.059
+  p90: 0.213
+fixed_efficiency_error:
+  median: 0.198
+  p90: 0.307
+source: decode_measurements.csv
