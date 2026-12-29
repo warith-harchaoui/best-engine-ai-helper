@@ -17,6 +17,7 @@ The command line now keeps the AI Helpers CLI contract (lot 7, decided on 2026-1
 - **`browser plan --out FILE`** prints the envelope on stdout like the plain `browser plan`. The file keeps the bare plan, since `browser choose --plan` and the page read it, while the "N candidates" summary goes to stderr.
 - **Exit codes.** An OSError, ValueError, ImportError or RuntimeError gives one line and exit 1. An unknown usage profile or family counts as a ValueError. Ctrl-C exits with code 130. Any other exception keeps its traceback, because it is a bug: `main()` used to fold each exception into one line, so those bugs went unreported. A usage error exits 2, click's code, which now covers `usages resolve` with no target and `catalog update --scores-only` with no score source. `doctor`, `validate` and `browser choose` answer like grep, 0 for yes, 1 for no, 2 when the check could not run.
 - **Error messages lose their prefixes.** The exception's type replaces "resolve failed:", "catalog update failed:" and the like, so a network failure reads `Error: ConnectionError: ...`.
+- **Dependencies keep a floor only.** The upper bounds are gone from `pyproject.toml` and the requirements files: `os-helper>=2.9.0,<5` becomes `os-helper>=2.9.0`, for instance. Each cap blocked the next major release of a suite member for every package that installs this one. The rule holds across the suite since 2026-12-29.
 
 ### Added
 
