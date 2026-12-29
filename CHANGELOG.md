@@ -4,6 +4,24 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-28
+
+The command line now keeps the AI Helpers CLI contract (lot 7, decided on 2026-12-28). A script that parses this CLI's JSON reads `data` from now on.
+
+### Changed (breaking)
+
+- **Each JSON output is one envelope**, `{"ok": true, "data": <result>, "error": null}`. This covers `detect`, `browser plan`, `report --json`, `activity --json`, `providers --json`, `lightweight status|plan|compare --json` and `imagine plan --json`. The `data` of each holds what the command printed before.
+- **A failure while JSON was asked for** prints `{"ok": false, "data": null, "error": {"type": ..., "message": ...}}` on stdout. One `Error: <type>: <message>` line goes to stderr, then the command exits 1.
+- **One flag selects JSON, `--json`.** `report --format json` and `activity --format json` are refused with a pointer to `--json`. The text formats (`md`, `table`) stay the default, which leaves `--format` no choice to make. `detect` drops its hidden `--json`, which was on by default. It now takes a visible `--json` that changes no output, as `browser plan` does.
+- **Stdout holds the result alone.** `pull` and `validate` print their progress ("Pulling", "Running VLM gate", "Validating") on stderr, along with the measured throughput and the context window they record. `browser choose` prints "no model" on stderr. The `resolve` and `usages resolve` notes about `.gitignore` move there too, as do the `providers` hint about setting a key, the `imagine generate` "Using" line and the `serve` or `gui` banner.
+- **`browser plan --out FILE`** prints the envelope on stdout like the plain `browser plan`. The file keeps the bare plan, since `browser choose --plan` and the page read it, while the "N candidates" summary goes to stderr.
+- **Exit codes.** An OSError, ValueError, ImportError or RuntimeError gives one line and exit 1. An unknown usage profile or family counts as a ValueError. Ctrl-C exits with code 130. Any other exception keeps its traceback, because it is a bug: `main()` used to fold each exception into one line, so those bugs went unreported. A usage error exits 2, click's code, which now covers `usages resolve` with no target and `catalog update --scores-only` with no score source. `doctor`, `validate` and `browser choose` answer like grep, 0 for yes, 1 for no, 2 when the check could not run.
+- **Error messages lose their prefixes.** The exception's type replaces "resolve failed:", "catalog update failed:" and the like, so a network failure reads `Error: ConnectionError: ...`.
+
+### Added
+
+- `best_engine_ai_helper.envelope`, the module shared by the suite. Its `Group` handles the errors of every command, which removes the scattered `click.echo(...); sys.exit(1)` blocks.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added

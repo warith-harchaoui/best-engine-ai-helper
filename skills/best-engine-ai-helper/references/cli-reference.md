@@ -32,7 +32,7 @@ All raw probing is delegated to `os-helper` — this package does not read
 ```bash
 best-engine-ai-helper recommend [--kind llm|vlm|both] [--application code|math|ocr|vision|chat|generalist] \
     [--headroom F] [--min-tps F] [--live] [--backend ollama|vllm|lightweight]
-best-engine-ai-helper report --task "summarise long French meeting transcripts" [--format md|json] [--out STEM]
+best-engine-ai-helper report --task "summarise long French meeting transcripts" [--json] [--out STEM]
 ```
 
 `recommend` ranks the candidates for this hardware (a dry run, nothing is
@@ -209,8 +209,8 @@ A pulled model is not a trusted model until the gates pass.
 ## Reporting and activity
 
 ```bash
-best-engine-ai-helper report [--task TEXT] [--out STEM] [--format md|json] [--cloud]
-best-engine-ai-helper activity [--format table|json] [--what-if]
+best-engine-ai-helper report [--task TEXT] [--out STEM] [--json] [--cloud]
+best-engine-ai-helper activity [--json] [--what-if]
 best-engine-ai-helper gui [--host H] [--port N]
 ```
 
@@ -220,11 +220,17 @@ local call ledger: calls, cost, by user and by model.
 
 ## Output contract
 
-- Machine-readable output: `detect` prints JSON; `report --format json`,
-  `activity --format json`, `providers --json`, and `--json` on the
-  `lightweight` and `imagine plan` subcommands. `recommend` and
-  `catalog show` print tables only.
+- Machine-readable output is one flag, `--json`, on `report`, `activity`,
+  `providers`, the `lightweight` subcommands and `imagine plan`. `detect` and
+  `browser plan` print JSON with no flag. `recommend` and `catalog show` print
+  tables only.
+- Each JSON output is one envelope, `{"ok": true, "data": ..., "error": null}`. A
+  caller reads `data`. When JSON was asked for, a failure prints `"ok": false`
+  with `error.type` and `error.message`, plus one `Error:` line on stderr.
+- Stdout holds the result alone. Progress, notes and errors go to stderr.
+- Exit codes: 0 done, 1 failed (one line, no traceback), 2 usage error, 130
+  interrupted. The checks `doctor`, `validate` and `browser choose` exit 0 for
+  yes, 1 for no, 2 when the check could not run.
 - `detect`, `recommend` and `report` work without Ollama; `pull` and
   `validate` fail fast with a clear message if it is absent.
-- `-v` / `-vv` (before the subcommand) raise the log level; failures exit
-  non-zero.
+- `-v` / `-vv` (before the subcommand) raise the log level.

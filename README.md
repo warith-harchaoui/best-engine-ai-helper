@@ -202,6 +202,19 @@ surface, built with click, which is a core dependency and not an optional
 extra. Releases before 1.9.0 also installed a second, suffixed entry point
 mirroring it command for command; there is one name now, and it is this one.
 
+What it prints follows one contract, shared by the AI Helpers suite and kept
+here since 1.16.0. Stdout holds the result alone. Progress, notes and errors go
+to stderr. `--json` selects JSON wherever a command has a JSON output, while
+`detect` and `browser plan` print JSON with no flag. Each JSON output is one
+envelope, shown in the example after this paragraph. A failure prints
+`"ok": false` with the error's type and message in place of `data`, then exits
+1. Checks (`doctor`, `validate`, `browser choose`) answer like grep, 0 for yes,
+1 for no, 2 when the check could not run.
+
+```json
+{"ok": true, "data": {"platform": "darwin", "chip_vendor": "apple"}, "error": null}
+```
+
 ## Quick start
 
 ```sh
@@ -286,7 +299,7 @@ service.
 
 ```sh
 best-engine-ai-helper activity              # table
-best-engine-ai-helper activity --format json
+best-engine-ai-helper activity --json       # one JSON envelope
 best-engine-ai-helper activity --what-if    # + what the free calls would have cost
 ```
 

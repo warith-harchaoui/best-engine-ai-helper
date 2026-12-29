@@ -90,44 +90,54 @@ best-engine-ai-helper detect
 
 ```json
 {
-  "platform": "darwin",
-  "chip_vendor": "apple",
-  "memory": {
-    "unified_gb": 96.0,
-    "vram_gb": null,
-    "ram_gb": 96.0
-  },
-  "hardware": {
+  "ok": true,
+  "data": {
     "platform": "darwin",
-    "cpu": {
-      "physical_cores": 12,
-      "logical_cores": 12,
-      "model": "Apple M2 Max",
-      "percent": 66.9
+    "chip_vendor": "apple",
+    "memory": {
+      "unified_gb": 96.0,
+      "vram_gb": null,
+      "ram_gb": 96.0
     },
-    "ram_gb": 96.0,
-    "available_ram_gb": 52.0,
-    "disk": {
-      "free_gb": 22.1,
-      "used_gb": 972.6,
-      "total_gb": 994.7,
-      "percent_used": 97.8
-    },
-    "gpu_vendor": "apple",
-    "gpus": [],
-    "gpu_utilization_percent": 58.0,
-    "apple_chip": "Apple M2 Max",
-    "apple_unified_gb": 96.0
-  }
+    "hardware": {
+      "platform": "darwin",
+      "cpu": {
+        "physical_cores": 12,
+        "logical_cores": 12,
+        "model": "Apple M2 Max",
+        "percent": 66.9
+      },
+      "ram_gb": 96.0,
+      "available_ram_gb": 52.0,
+      "disk": {
+        "free_gb": 22.1,
+        "used_gb": 972.6,
+        "total_gb": 994.7,
+        "percent_used": 97.8
+      },
+      "gpu_vendor": "apple",
+      "gpus": [],
+      "gpu_utilization_percent": 58.0,
+      "apple_chip": "Apple M2 Max",
+      "apple_unified_gb": 96.0
+    }
+  },
+  "error": null
 }
 ```
 
-Le bloc `memory` de premier niveau est la partie stable : `unified_gb` n'est
+Chaque JSON qu'imprime cette ligne de commande arrive dans une seule
+enveloppe. `ok` dit si la commande a fait son travail, `data` contient le
+résultat et `error` reste à `null`. Quand le JSON était demandé, un échec
+garde cette forme, avec `ok: false` à côté du type de l'erreur et de son
+message, en plus d'une ligne `Error:` sur la sortie d'erreur.
+
+Le bloc `memory` dans `data` est la partie stable : `unified_gb` n'est
 renseigné que sur Apple Silicon, `vram_gb` que sur une machine dotée d'un GPU
-discret NVIDIA ou AMD, puis `ram_gb` toujours. Le bloc `hardware` en dessous est
-un relevé en direct délégué à `os-helper` : `percent`, `available_ram_gb` puis
-`gpu_utilization_percent` diffèrent donc à chaque exécution — ce sont les champs
-que consomme `report --live`.
+discret NVIDIA ou AMD, `ram_gb` sur toute machine. Le bloc `hardware` en
+dessous est un relevé en direct délégué à `os-helper`. `percent`,
+`available_ram_gb` et `gpu_utilization_percent` changent donc d'une exécution
+à l'autre. Ces champs nourrissent `report --live`.
 
 ```sh
 best-engine-ai-helper recommend --kind llm
@@ -275,9 +285,9 @@ comportement correct puis un comportement surprenant. La ligne
 `Already-running engines: 1` ci-dessus est la sonde qui remarque un serveur de
 modèle déjà en train d'occuper de la mémoire.
 
-`--out engine` écrit `engine.md` puis `engine.json` côte à côte ; omettez-le pour
-un simple affichage, puis `--format json` remplace le Markdown par son jumeau
-lisible par une machine.
+`--out engine` écrit `engine.md` et `engine.json` côte à côte. Sans lui, la
+commande se contente d'afficher, en Markdown par défaut ou sous la forme du
+jumeau lisible par une machine avec `--json`.
 
 La même commande prévisualise aussi le meilleur modèle **payant** pour la tâche.
 C'est activé par défaut, sans clé API ni appel réseau, parce qu'elle classe le
@@ -844,8 +854,8 @@ deux secondes) puis fait passer `basis` de `declared` à `measured`. Ces deux
 secondes valent la peine, parce que le disque fixe toute la vitesse de ce
 backend.
 
-`--json` donne le jumeau lisible par une machine, exactement ce que renvoie
-l'endpoint HTTP :
+`--json` donne le jumeau lisible par une machine. Son `data` est ce que
+renvoie l'endpoint HTTP :
 
 ```sh
 best-engine-ai-helper lightweight status --json --request always
@@ -853,21 +863,25 @@ best-engine-ai-helper lightweight status --json --request always
 
 ```json
 {
-  "decision": {
-    "activate": true,
-    "request": "always",
-    "trigger": "manual",
-    "reason": "Layer streaming was requested explicitly and runs here on mps.",
-    "installed": true,
-    "runtime": "mps",
+  "ok": true,
+  "data": {
+    "decision": {
+      "activate": true,
+      "request": "always",
+      "trigger": "manual",
+      "reason": "Layer streaming was requested explicitly and runs here on mps.",
+      "installed": true,
+      "runtime": "mps",
+      "disk": {"storage": "apple-internal", "read_gbs": 4.0, "basis": "declared", "free_gb": 19.9},
+      "blockers": [],
+      "caveats": ["the checkpoint has to publish safetensors; …", "a sparse mixture-of-experts layer is materialised whole, …"]
+    },
+    "compute": {"accelerator": "gpu-metal", "chip": "Apple M2 Max", "bandwidth_gbs": 400.0},
     "disk": {"storage": "apple-internal", "read_gbs": 4.0, "basis": "declared", "free_gb": 19.9},
-    "blockers": [],
-    "caveats": ["the checkpoint has to publish safetensors; …", "a sparse mixture-of-experts layer is materialised whole, …"]
+    "memory_budget_gb": 72.0,
+    "install": "pip install --upgrade 'best-engine-ai-helper[lightweight]'"
   },
-  "compute": {"accelerator": "gpu-metal", "chip": "Apple M2 Max", "bandwidth_gbs": 400.0},
-  "disk": {"storage": "apple-internal", "read_gbs": 4.0, "basis": "declared", "free_gb": 19.9},
-  "memory_budget_gb": 72.0,
-  "install": "pip install --upgrade 'best-engine-ai-helper[lightweight]'"
+  "error": null
 }
 ```
 
@@ -1103,11 +1117,10 @@ best-engine-ai-helper activity
 No calls recorded yet.
 ```
 
-C'est la vraie sortie contre un journal vierge, puis c'est ce qu'un lecteur doit
-attendre : rien n'est consigné avant qu'un modèle ne soit appelé. Dès que des
-appels existent, la même commande rapporte les totaux puis une ventilation par
-utilisateur puis par modèle ; `--format json` donne le jumeau lisible par une
-machine.
+Voici la vraie sortie contre un journal vierge, celle d'une installation neuve,
+puisque le journal reste vide tant qu'aucun modèle n'a été appelé. Dès que des
+appels existent, la même commande rapporte les totaux, ventilés par utilisateur
+puis par modèle. `--json` en donne le jumeau lisible par une machine.
 
 Local uniquement, aucun appel réseau. `BEST_ENGINE_NO_LEDGER=1` désactive
 entièrement l'enregistrement, puis `BEST_ENGINE_USER=alice` attribue les appels à
@@ -1132,17 +1145,17 @@ gpt-4o-mini        openai    0.000639
 An avoided bill, not a saving: a local run costs electricity, disk and the slower model's time, none of which this ledger measures.
 ```
 
-Sortie réelle, imprimée sous les tableaux ordinaires plutôt qu'à leur place.
-Tout calculateur de seuil de rentabilité local-contre-cloud pose cette question
-puis doit en deviner l'entrée : vous saisissez un volume mensuel de jetons avant
-que la charge n'existe. Ici le volume est celui du journal puis les tarifs sont
-ceux contre lesquels le journal facture déjà les appels payants — deux choses
-déjà présentes dans le dépôt, croisées. À lire comme une facture évitée, jamais
-comme de l'argent gagné : l'électricité, le disque puis les secondes
-supplémentaires d'un modèle local sont réels puis non mesurés. `--format json`
-porte les mêmes chiffres sous une clé `what_if`, présente seulement si le
-drapeau a été passé — une question que personne n'a posée diffère d'une question
-répondue par zéro.
+Sortie réelle, imprimée sous les tableaux ordinaires en complément. Les
+calculateurs de seuil de rentabilité local-contre-cloud posent cette question
+et en devinent l'entrée, un volume mensuel de jetons saisi avant que la charge
+n'existe. Ici le volume est celui du journal. Les tarifs sont ceux contre
+lesquels le journal facture déjà les appels payants, de sorte que le tableau
+croise deux choses que le dépôt contenait déjà. À lire comme une facture
+évitée. L'électricité, le disque et les secondes supplémentaires d'un modèle
+local sont des coûts réels que ce journal ne mesure pas, donc le chiffre ne
+promet aucune économie. `--json` ajoute les mêmes chiffres sous une clé
+`what_if`, présente seulement si le drapeau a été passé. Une question que
+personne n'a posée diffère d'une question répondue par zéro.
 
 ## 8bis. Lui parler en OpenAI
 
@@ -1541,7 +1554,7 @@ qu'un seul nom, c'est celui-ci.
 |---|---|---|
 | `detect` | le matériel de cette machine, en JSON | — |
 | `recommend` | les candidats classés pour ce matériel ; `--kind`, `--headroom` | — |
-| `report` | le ou les meilleurs moteurs pour une tâche libre, Markdown + JSON ; `--task`, `--out`, `--live`, `--format`, `--no-cloud`, `--quality-vs-cost`, `--cloud-provider` | — |
+| `report` | le ou les meilleurs moteurs pour une tâche libre, Markdown + JSON ; `--task`, `--out`, `--live`, `--json`, `--no-cloud`, `--quality-vs-cost`, `--cloud-provider` | — |
 | `resolve` | un brief vers un fichier moteur propre à la machine ; `--brief`, `--out`, `--backend`, `--endpoint` | — |
 | `usages list` / `show` / `resolve` | les profils de tâche puis les familles embarqués | — |
 | `storage` | ce qui tient sur le disque, puis quels modèles tiennent ensemble en mémoire ; `--backend` | — |
@@ -1558,7 +1571,7 @@ qu'un seul nom, c'est celui-ci.
 | `pull` | tire le meilleur modèle puis passe les deux gardes Ralph ; `--keep-failed`, `--vllm`, `--application`, `--min-tps` | Ollama, réseau |
 | `validate` | repasse les gardes Ralph sur le modèle configuré | Ollama |
 | `env` | affiche le bloc d'environnement pour `~/.zshrc` | `pull` d'abord |
-| `activity` | le journal de coût local ; `--format`, `--what-if`, `--top` | — |
+| `activity` | le journal de coût local ; `--json`, `--what-if`, `--top` | — |
 | `gui` | sert la GUI navigateur puis les routes `/api` ; `--host`, `--port` | — |
 | `serve` | le même port, plus un `/v1` compatible OpenAI ; `--host`, `--port` | Ollama, pour répondre |
 | `imagine plan` | classe les modèles texte-vers-image que cette machine sait exécuter ; `--size`, `--json` | — |

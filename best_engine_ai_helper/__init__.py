@@ -244,6 +244,6 @@ __all__ = [
     "resolve_family",
 ]
 
-__version__ = "1.15.0"
+__version__ = "1.16.0"
 __author__ = "Warith Harchaoui"
 __email__ = "warithmetics@deraison.ai"

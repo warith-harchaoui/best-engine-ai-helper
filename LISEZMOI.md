@@ -206,6 +206,20 @@ et non un extra optionnel. Les versions antérieures à la 1.9.0
 installaient aussi un second point d'entrée suffixé qui la doublait commande
 par commande. Il n'y a plus qu'un seul nom : celui-ci.
 
+Ce qu'elle imprime suit un seul contrat, partagé par la suite AI Helpers et
+tenu ici depuis la 1.16.0. La sortie standard reçoit le résultat seul.
+Progression, notes et erreurs vont sur la sortie d'erreur. `--json` choisit le
+JSON partout où une commande en produit, tandis que `detect` et
+`browser plan` impriment du JSON sans option. Chaque sortie JSON est une
+enveloppe, dont l'exemple suit ce paragraphe. Un échec imprime `"ok": false`
+avec le type de l'erreur et son message à la place de `data`, puis sort avec le
+code 1. Les vérifications (`doctor`, `validate`, `browser choose`) répondent
+comme grep, 0 pour oui, 1 pour non, 2 quand la vérification n'a pas pu tourner.
+
+```json
+{"ok": true, "data": {"platform": "darwin", "chip_vendor": "apple"}, "error": null}
+```
+
 ## Prise en main rapide
 
 ```sh
@@ -289,7 +303,7 @@ C'est pensé pour le cas « une entreprise, plusieurs utilisateurs sur une machi
 
 ```sh
 best-engine-ai-helper activity              # tableau
-best-engine-ai-helper activity --format json
+best-engine-ai-helper activity --json       # une enveloppe JSON
 best-engine-ai-helper activity --what-if    # + ce que les appels gratuits auraient coûté
 ```
 
