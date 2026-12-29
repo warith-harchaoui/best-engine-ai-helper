@@ -14,15 +14,29 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import click
 import pytest
 import requests
 import yaml
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 from best_engine_ai_helper import __version__
 from best_engine_ai_helper.cli import cli
+
+
+def _data(result: Result) -> Any:
+    """The ``data`` of a successful envelope, read from stdout alone.
+
+    Since 1.16.0 every JSON output is ``{"ok": true, "data": ..., "error":
+    null}``. Parsing ``.stdout`` rather than ``.output`` is the point: the
+    latter mixes in stderr, where the journal goes.
+    """
+    envelope = json.loads(result.stdout)
+    assert envelope["ok"] is True and envelope["error"] is None, envelope
+    return envelope["data"]
+
 
 # Every command this CLI ships, spelled as the user types it. Written down
 # rather than read back from the group, because a list the test re-derives
@@ -127,7 +141,7 @@ def test_read_only_and_report_commands(runner: CliRunner, tmp_path: Path) -> Non
     assert live.exit_code == 0
     assert "Server load (live, at recommendation time)" in live.stdout
 
-    data = json.loads(runner.invoke(cli, ["detect"]).output)
+    data = _data(runner.invoke(cli, ["detect"]))
     # "hardware" is os_helper's raw CPU/GPU facts, distinct from the inference
     # budgets under "memory"; only the deleted argparse test asserted it.
     assert {"platform", "chip_vendor", "memory", "hardware"} <= data.keys()
@@ -139,8 +153,8 @@ def test_read_only_and_report_commands(runner: CliRunner, tmp_path: Path) -> Non
     # No --task here: parse_task logs a WARNING (see recommend.py), and
     # CliRunner's `.output` merges stdout+stderr, so parse strictly from
     # `.stdout` — the CLI's real machine-readable-JSON contract is stdout only.
-    js = runner.invoke(cli, ["report", "--format", "json"])
-    assert js.exit_code == 0 and "recommendations" in json.loads(js.stdout)
+    js = runner.invoke(cli, ["report", "--json"])
+    assert js.exit_code == 0 and "recommendations" in _data(js)
     out = runner.invoke(cli, ["report", "--out", str(tmp_path / "r")])
     assert out.exit_code == 0
     assert (tmp_path / "r.md").is_file() and (tmp_path / "r.json").is_file()
@@ -166,7 +180,8 @@ def test_read_only_and_report_commands(runner: CliRunner, tmp_path: Path) -> Non
     )
     resolve_failed = runner.invoke(cli, ["resolve", "--brief", str(bad_cloud_brief)])
     assert resolve_failed.exit_code == 1
-    assert "resolve failed" in resolve_failed.output
+    assert "Error: ValueError:" in resolve_failed.stderr
+    assert "Traceback" not in resolve_failed.output
 
     # An explicit provider + model still pins exactly that model (the
     # pre-existing, no-catalog-lookup manual path).
@@ -204,8 +219,8 @@ def test_read_only_and_report_commands(runner: CliRunner, tmp_path: Path) -> Non
     assert no_cloud_report.exit_code == 0
     assert "Best cloud engine" not in no_cloud_report.output
 
-    cloud_json = runner.invoke(cli, ["report", "--task", "write python code", "--format", "json"])
-    cloud_data = json.loads(cloud_json.stdout)
+    cloud_json = runner.invoke(cli, ["report", "--task", "write python code", "--json"])
+    cloud_data = _data(cloud_json)
     assert "cloud" in cloud_data and cloud_data["cloud"]["recommendations"]["llm"]["chosen"]
 
 
@@ -224,8 +239,8 @@ def test_activity_empty_and_populated(runner: CliRunner, tmp_path: Path) -> None
     empty = runner.invoke(cli, ["activity"])
     assert empty.exit_code == 0 and "No calls recorded yet." in empty.stdout
 
-    empty_json = runner.invoke(cli, ["activity", "--format", "json"])
-    assert json.loads(empty_json.stdout)["total_calls"] == 0
+    empty_json = runner.invoke(cli, ["activity", "--json"])
+    assert _data(empty_json)["total_calls"] == 0
 
     # Record one call, then check both output formats reflect it.
     with patch("requests.post") as p:
@@ -237,8 +252,8 @@ def test_activity_empty_and_populated(runner: CliRunner, tmp_path: Path) -> None
     assert table.exit_code == 0
     assert "Total calls: 1" in table.stdout and "qwen3:8b" in table.stdout
 
-    as_json = runner.invoke(cli, ["activity", "--format", "json"])
-    data = json.loads(as_json.stdout)
+    as_json = runner.invoke(cli, ["activity", "--json"])
+    data = _data(as_json)
     assert data["total_calls"] == 1 and data["total_cost_usd"] == 0.0
 
     # A failed call renders a "Recent errors" table too, not just the tallies.
@@ -260,14 +275,14 @@ def test_activity_empty_and_populated(runner: CliRunner, tmp_path: Path) -> None
     assert "gemini-1.5-flash" in what_if.stdout, "the cheapest seed model leads the table"
     assert "An avoided bill, not a saving" in what_if.stdout
 
-    what_if_json = runner.invoke(cli, ["activity", "--what-if", "--format", "json"])
-    payload = json.loads(what_if_json.stdout)["what_if"]
+    what_if_json = runner.invoke(cli, ["activity", "--what-if", "--json"])
+    payload = _data(what_if_json)["what_if"]
     assert payload["free_calls"] >= 1
     assert payload["models"], "a priced catalog yields at least one counterfactual row"
 
     # Without the flag the key is absent rather than null: the question was
     # not asked, which is different from having been asked and answered zero.
-    assert "what_if" not in json.loads(runner.invoke(cli, ["activity", "--format", "json"]).stdout)
+    assert "what_if" not in _data(runner.invoke(cli, ["activity", "--json"]))
     ledger.close()
 
 
@@ -296,12 +311,12 @@ def test_usages_subcommands(runner: CliRunner, tmp_path: Path) -> None:
     assert "F1: backend" in family.output
 
     no_target = runner.invoke(cli, ["usages", "resolve"])
-    assert no_target.exit_code == 1
+    assert no_target.exit_code == 2  # a usage error, click's own code
     assert "NAME or --family" in no_target.output
 
     unknown_resolve = runner.invoke(cli, ["usages", "resolve", "not-a-real-profile"])
     assert unknown_resolve.exit_code == 1
-    assert "resolve failed" in unknown_resolve.output
+    assert "Error: ValueError: Unknown usage profile" in unknown_resolve.stderr
 
 
 def test_catalog_and_hardware_update(
@@ -344,7 +359,8 @@ def test_catalog_and_hardware_update(
     monkeypatch.setattr(apxml, "fetch_open_weight_models", _boom)
     network_fail = runner.invoke(cli, ["catalog", "update"])
     assert network_fail.exit_code != 0
-    assert "catalog update failed" in network_fail.output
+    assert "Error: ConnectionError: ApXML unreachable" in network_fail.stderr
+    assert "Traceback" not in network_fail.output
 
     hw_cache = tmp_path / "hardware_cache.yaml"
     monkeypatch.setattr(hardware, "_HW_CACHE_PATH", hw_cache)
@@ -504,24 +520,24 @@ def test_report_sizes_against_the_backend_this_machine_would_serve_with(
     monkeypatch.setattr(_detect, "platform_name", lambda: "linux")
     monkeypatch.setattr(_detect, "chip_vendor", lambda: "nvidia")
 
-    auto = runner.invoke(cli, ["report", "--format", "json", "--task", "write python code"])
+    auto = runner.invoke(cli, ["report", "--json", "--task", "write python code"])
     assert auto.exit_code == 0
     forced = runner.invoke(
         cli,
-        ["report", "--format", "json", "--task", "write python code", "--backend", "vllm"],
+        ["report", "--json", "--task", "write python code", "--backend", "vllm"],
     )
     assert forced.exit_code == 0
     # 'auto' on Linux + a discrete GPU resolves to vLLM, so the two agree.
-    assert json.loads(auto.output) == json.loads(forced.output)
+    assert _data(auto) == _data(forced)
 
     # And an explicit Ollama run is genuinely different — otherwise the
     # assertion above would pass on a backend flag that does nothing.
     ollama = runner.invoke(
         cli,
-        ["report", "--format", "json", "--task", "write python code", "--backend", "ollama"],
+        ["report", "--json", "--task", "write python code", "--backend", "ollama"],
     )
     assert ollama.exit_code == 0
-    assert json.loads(ollama.output) != json.loads(auto.output)
+    assert _data(ollama) != _data(auto)
 
 
 def test_report_prefers_a_model_already_on_disk(
@@ -537,11 +553,9 @@ def test_report_prefers_a_model_already_on_disk(
     from best_engine_ai_helper import pull as _pull
 
     monkeypatch.setattr(_pull, "installed_tags", lambda *a, **k: {"qwen3:8b"})
-    res = runner.invoke(
-        cli, ["report", "--format", "json", "--task", "write copy", "--backend", "ollama"]
-    )
+    res = runner.invoke(cli, ["report", "--json", "--task", "write copy", "--backend", "ollama"])
     assert res.exit_code == 0
-    rows = json.loads(res.output)["recommendations"]["llm"]["candidates"]
+    rows = _data(res)["recommendations"]["llm"]["candidates"]
     assert any(r["id"] == "qwen3:8b" and r["installed"] for r in rows)
     assert not any(r["installed"] for r in rows if r["id"] != "qwen3:8b")
 
@@ -575,7 +589,7 @@ def test_providers_lists_every_provider_and_never_prints_a_key(
 
     as_json = runner.invoke(cli, ["providers", "--json"])
     assert as_json.exit_code == 0
-    rows = json.loads(as_json.output)
+    rows = _data(as_json)
     assert {r["provider"] for r in rows} >= {"mistral", "openai", "anthropic", "gemini"}
     assert all("key_env" in r and "available" in r for r in rows)
     assert "sk-secret" not in as_json.output
@@ -730,7 +744,7 @@ def test_airllm_status_reports_the_decision_and_how_to_act_on_it(
     monkeypatch.setattr(_offload, "available", lambda: True)
     forced = runner.invoke(cli, ["lightweight", "status", "--request", "always", "--json"])
     assert forced.exit_code == 0, forced.output
-    payload = json.loads(forced.output)
+    payload = _data(forced)
     assert payload["decision"]["request"] == "always"
     assert payload["decision"]["trigger"] in ("manual", "disabled")
     assert payload["memory_budget_gb"] > 0
@@ -840,7 +854,7 @@ def test_airllm_compare_json_carries_the_timings_behind_the_verdict(runner: CliR
     res = runner.invoke(cli, ["lightweight", "compare", "--tokens", "120", "--json"])
     assert res.exit_code == 0, res.output
 
-    report = json.loads(res.output)
+    report = _data(res)
     assert report["new_tokens"] == 120
     assert set(report) >= {"native", "streamed", "verdict", "quality_gain", "slowdown"}
     for plan in report["streamed"]["rows"]:

@@ -304,7 +304,8 @@ def test_scores_only_without_a_score_source_is_refused():
     from best_engine_ai_helper import cli
 
     out = CliRunner().invoke(cli.cli, ["catalog", "update", "--scores-only"])
-    assert out.exit_code == 1
+    assert out.exit_code == 2  # a usage error, click's own code
+    assert "--scores-only needs --livebench or --arena." in out.stderr
 
 
 class _FrozenDate:

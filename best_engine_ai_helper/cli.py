@@ -49,12 +49,13 @@ import logging
 import os
 import subprocess
 import sys
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 import click
 import os_helper as osh
 
-from . import __version__
+from . import __version__, envelope
 from . import catalog as _catalog
 from . import cloud_catalog as _cloud_catalog
 from . import detect as _detect
@@ -155,12 +156,73 @@ def _fmt_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
     return "\n".join(lines)
 
 
+#: A click command callback, as the option decorators below receive and return it.
+_Callback = TypeVar("_Callback", bound=Callable[..., Any])
+
+
+def _json_option(
+    help_text: str = "Print the result as one JSON envelope on stdout.",
+) -> Callable[[_Callback], _Callback]:
+    """The single ``--json`` flag every command with a JSON output takes."""
+    return click.option("--json", "as_json", is_flag=True, default=False, help=help_text)
+
+
+#: Help of ``--json`` on the commands whose only output is JSON already.
+_JSON_ALWAYS = "Accepted for symmetry: JSON is this command's only output."
+
+
+def _retired_format_option(text_choice: str) -> Callable[[_Callback], _Callback]:
+    """``--format``, kept hidden so that a script still using it learns why it broke.
+
+    1.16.0 moved JSON selection to ``--json``, the one flag of the AI Helpers
+    suite. The text choice stays accepted (it is the default anyway); asking
+    for JSON this way is refused with the replacement named, rather than with
+    click's bare "no such option".
+    """
+
+    def check(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
+        if value == "json":
+            raise click.UsageError("--format json became --json in 1.16.0.", ctx=ctx)
+        return value
+
+    return click.option(
+        "--format",
+        "fmt",
+        type=click.Choice([text_choice, "json"]),
+        default=None,
+        hidden=True,
+        expose_value=False,
+        callback=check,
+    )
+
+
+def _unknown(exc: KeyError) -> ValueError:
+    """An unknown name as a ValueError, with the lookup's own message.
+
+    ``str(KeyError("x"))`` is ``"'x'"``, quotes included, and KeyError is not
+    among the anticipated failures of :mod:`envelope`: an unknown profile or
+    family is the user's input, so it becomes one line and exit 1.
+    """
+    return ValueError(exc.args[0] if exc.args else str(exc))
+
+
 # ---------------------------------------------------------------------------
 # Top-level group
 # ---------------------------------------------------------------------------
 
 
+class _Group(envelope.Group):
+    """The command group: one JSON envelope, one error line (see envelope)."""
+
+    # JSON is the only output of these two, so a failure there is written as
+    # a failed envelope even when nobody typed --json.
+    json_by_default = frozenset({"detect", "browser plan"})
+    # Yes/no checks: 0 for yes, 1 for no, 2 when the check could not run.
+    exit_codes_on_failure = {"doctor": 2, "validate": 2, "browser choose": 2}
+
+
 @click.group(
+    cls=_Group,
     epilog="⭐️ on GitHub: https://github.com/warith-harchaoui/best-engine-ai-helper",
     context_settings={"help_option_names": ["-h", "--help"], "max_content_width": 100},
 )
@@ -253,7 +315,7 @@ def _report_measurement(meter: _throughput.Meter, tag: str) -> None:
     # daemon is up exactly once per `pull`.
     window = _pull.context_length(tag)
     if window and _throughput.record_context_length(tag, window):
-        click.echo(f"Context window for {tag}: {window:,} tokens (read from the daemon).")
+        click.echo(f"Context window for {tag}: {window:,} tokens (read from the daemon).", err=True)
 
     measurement = meter.measurement()
     if measurement is None:
@@ -270,7 +332,8 @@ def _report_measurement(meter: _throughput.Meter, tag: str) -> None:
         f"Measured {measurement['tokens_per_second']} tok/s for {tag} "
         f"on {measurement['measured_on']} "
         f"({measurement['tokens']} tokens over {measurement['calls']} call(s), {basis}).\n"
-        f"\t{path}"
+        f"\t{path}",
+        err=True,
     )
 
 
@@ -334,10 +397,10 @@ def _streaming_rows(plans: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 @cli.command("detect")
-@click.option("--json", "as_json", is_flag=True, default=True, hidden=True)
+@_json_option(_JSON_ALWAYS)
 def detect_cmd(as_json: bool) -> None:
     """Print detected hardware as JSON."""
-    # JSON is always the output format for machine-readability
+    # JSON is the only output, hence `detect` in json_by_default above.
     mem = _detect.available_memory()
     info = {
         "platform": _detect.platform_name(),
@@ -348,7 +411,7 @@ def detect_cmd(as_json: bool) -> None:
         # budget pools) and from "compute" elsewhere (bandwidth estimate).
         "hardware": osh.hardware_info(),
     }
-    click.echo(json.dumps(info, indent=2))
+    envelope.emit(info)
 
 
 # ---------------------------------------------------------------------------
@@ -569,23 +632,22 @@ def resolve_cmd(brief: str, out: str | None, backend: str, endpoint: str | None)
 
     brief_path = Path(brief)
     if not brief_path.is_file():
-        click.echo(f"Brief not found: {brief_path}", err=True)
-        sys.exit(1)
+        raise FileNotFoundError(f"Brief not found: {brief_path}")
 
     out_path = Path(out) if out else brief_path.with_name(_engine.ENGINE_NAME)
+    # A brief the engine cannot honour raises ValueError or RuntimeError, which
+    # the group turns into one line and exit 1.
     try:
         descriptor = _engine.resolve(brief_path, backend=backend, endpoint=endpoint)
-        _engine.write_engine(descriptor, out_path)
-    except Exception as exc:  # keep resolution failures readable, no traceback
-        logger.error(f"resolve failed:\n\t{exc}")
-        click.echo(f"resolve failed: {exc}", err=True)
-        sys.exit(1)
+    except KeyError as exc:
+        raise _unknown(exc) from exc
+    _engine.write_engine(descriptor, out_path)
 
     chosen = ", ".join(f"{k}={descriptor[k]['model']}" for k in ("llm", "vlm") if descriptor.get(k))
+    click.echo(f"Wrote {out_path}\n  backend: {descriptor['backend']}  ({chosen})")
     click.echo(
-        f"Wrote {out_path}\n"
-        f"  backend: {descriptor['backend']}  ({chosen})\n"
-        f"  NOTE: hardware-specific — add '{out_path.name}' to .gitignore, do not commit."
+        f"  NOTE: hardware-specific — add '{out_path.name}' to .gitignore, do not commit.",
+        err=True,
     )
     for cmd in descriptor.get("serve", []):
         click.echo(f"  bring it up:  {cmd}")
@@ -619,14 +681,8 @@ def resolve_cmd(brief: str, out: str | None, backend: str, endpoint: str | None)
     default=None,
     help="Path stem to write <stem>.md and <stem>.json. Omit to only print.",
 )
-@click.option(
-    "--format",
-    "fmt",
-    type=click.Choice(["md", "json"]),
-    default="md",
-    show_default=True,
-    help="What to print to stdout.",
-)
+@_json_option("Print the report as one JSON envelope instead of Markdown.")
+@_retired_format_option("md")
 @click.option(
     "--live",
     is_flag=True,
@@ -675,7 +731,7 @@ def report_cmd(
     task: str | None,
     headroom: float,
     out: str | None,
-    fmt: str,
+    as_json: bool,
     live: bool,
     cloud: bool,
     quality_vs_cost: float,
@@ -727,8 +783,8 @@ def report_cmd(
         md_path, json_path = _write_report(rep, out)
         click.echo(f"wrote {md_path} and {json_path}", err=True)
 
-    if fmt == "json":
-        click.echo(json.dumps(rep, indent=2))
+    if as_json:
+        envelope.emit(rep)
     else:
         click.echo(_report_markdown(rep))
 
@@ -782,8 +838,7 @@ def usages_show(name: str) -> None:
     try:
         prof = _usages.get_usage(name)
     except KeyError as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(1)
+        raise _unknown(exc) from exc
 
     brief = prof.get("brief", {})
     click.echo(
@@ -830,10 +885,13 @@ def _echo_resolved(descriptor: dict[str, Any], out: str | None) -> None:
         + ("  ".join(chosen) if chosen else "no model resolved")
     )
     if descriptor.get("status") == "scaffold":
-        click.echo("  NOTE: scaffolded profile — resolvable now, downstream wiring pending.")
+        click.echo(
+            "  NOTE: scaffolded profile — resolvable now, downstream wiring pending.", err=True
+        )
     click.echo(
         "  NOTE: machine-specific — the chosen model lives only in the "
-        "generated file; keep it gitignored, never commit."
+        "generated file; keep it gitignored, never commit.",
+        err=True,
     )
     if out:
         from . import engine as _engine
@@ -879,16 +937,14 @@ def usages_resolve(
     from . import usages as _usages
 
     if not name and not family_id:
-        click.echo("Give a profile NAME or --family F1/F2/F3.", err=True)
-        sys.exit(1)
+        raise click.UsageError("Give a profile NAME or --family F1/F2/F3.")
     try:
         if family_id:
             descriptor = _usages.resolve_family(family_id, backend=backend, endpoint=endpoint)
         else:
             descriptor = _usages.resolve_usage(name, backend=backend, endpoint=endpoint)  # type: ignore[arg-type]
-    except (KeyError, ValueError) as exc:
-        click.echo(f"resolve failed: {exc}", err=True)
-        sys.exit(1)
+    except KeyError as exc:
+        raise _unknown(exc) from exc
     _echo_resolved(descriptor, out)
 
 
@@ -955,15 +1011,22 @@ def browser_refresh() -> None:
     default=None,
     help="Leave out models measured below this on the usage (default 0.5).",
 )
-@click.option("--out", type=click.Path(), default=None, help="Write the plan to this JSON file.")
+@click.option(
+    "--out",
+    type=click.Path(),
+    default=None,
+    help="Also write the bare plan (no envelope) to this JSON file, the one a page reads.",
+)
+@_json_option(_JSON_ALWAYS)
 def browser_plan(
     usage: str,
     languages: tuple[str, ...],
     max_download_s: float | None,
     min_score: float | None,
     out: str | None,
+    as_json: bool,
 ) -> None:
-    """The ordered ladder of candidates a page walks down for USAGE."""
+    """The ordered ladder of candidates a page walks down for USAGE, as JSON."""
     from . import browser as _browser
 
     policy = {"max_download_s": max_download_s} if max_download_s else None
@@ -971,17 +1034,16 @@ def browser_plan(
     try:
         p = _browser.plan(usage, languages=list(languages) or None, policy=policy, min_score=floor)
     except KeyError as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(1)
-    text = json.dumps(p, indent=2, ensure_ascii=False)
+        raise _unknown(exc) from exc
     if out:
+        # The file stays the bare plan: it is what `browser choose --plan` and
+        # the page itself read, and neither expects an envelope.
         with open(out, "w", encoding="utf-8") as fh:
-            fh.write(text + "\n")
-        click.echo(f"{len(p['candidates'])} candidates -> {out}")
+            fh.write(json.dumps(p, indent=2, ensure_ascii=False) + "\n")
+        click.echo(f"{len(p['candidates'])} candidates -> {out}", err=True)
         for x in p["excluded"]:
-            click.echo(f"  left out: {x['model']} ({x['reason']})")
-    else:
-        click.echo(text)
+            click.echo(f"  left out: {x['model']} ({x['reason']})", err=True)
+    envelope.emit(p)
 
 
 @browser_group.command("choose")
@@ -1020,7 +1082,11 @@ def browser_choose(
     mbps: float | None,
     cached: tuple[str, ...],
 ) -> None:
-    """Simulate a device: which rung would the page take, and why."""
+    """Simulate a device: which rung would the page take, and why.
+
+    A check: exit 0 when a rung is found, 1 when none fits the device (the
+    reason on stderr), 2 when the simulation could not run.
+    """
     from . import browser as _browser
 
     if plan_path:
@@ -1041,7 +1107,7 @@ def browser_choose(
     r = _browser.choose(p, device)
     c = r["candidate"]
     if c is None:
-        click.echo(f"no model: {r['reason']}")
+        click.echo(f"no model: {r['reason']}", err=True)
         sys.exit(1)
     when = "already cached" if r["reason"] == "cached" else f"~{r['seconds']:.0f} s to download"
     click.echo(f"{c['model']} [{c['dtype']}], {c['bytes'] / 1e9:.2f} GB, {when}")
@@ -1104,16 +1170,12 @@ def _refresh_cloud_prices(timeout: float, with_arena: bool = False) -> None:
     from .sources import litellm_prices
 
     click.echo("Fetching paid-model list prices from the LiteLLM table…", err=True)
-    try:
-        fetched = litellm_prices.fetch_cloud_prices(timeout=timeout)
-    except Exception as exc:  # network / parse failures should not traceback
-        logger.error(f"catalog update --cloud failed:\n\t{exc}")
-        click.echo(f"catalog update --cloud failed: {exc}", err=True)
-        sys.exit(1)
+    # A network failure is an OSError and a malformed table a ValueError: the
+    # group prints either as one line and exits 1.
+    fetched = litellm_prices.fetch_cloud_prices(timeout=timeout)
 
     if not fetched:
-        click.echo("No usable prices returned; cache unchanged.", err=True)
-        sys.exit(1)
+        raise RuntimeError("No usable prices returned; cache unchanged.")
 
     seed = _cc.load_cloud_catalog()
     repriced, missing = _cc.reprice(seed, fetched)
@@ -1353,8 +1415,7 @@ def catalog_update(
     )
     if scores_only:
         if not (arena or livebench):
-            click.echo("--scores-only needs --livebench or --arena.", err=True)
-            sys.exit(1)
+            raise click.UsageError("--scores-only needs --livebench or --arena.")
         # Only what the cache already holds: merging onto the bundled seed and
         # writing it back would freeze today's seed in the cache, shadowing the
         # next release's corrections.
@@ -1362,31 +1423,27 @@ def catalog_update(
         entries = _catalog.cached_entries()
     else:
         click.echo(f"Fetching models from {source_name}…", err=True)
-        try:
-            if from_hub:
-                from .sources import hf_hub
+        # Network failures are OSErrors and parse failures ValueErrors: the
+        # group prints either as one line and exits 1.
+        if from_hub:
+            from .sources import hf_hub
 
-                entries = hf_hub.fetch_mirror() or hf_hub.fetch_open_weight_models(timeout=timeout)
-                if limit is not None:
-                    entries = entries[:limit]
-            elif from_ollama:
-                from .sources import ollama_library
+            entries = hf_hub.fetch_mirror() or hf_hub.fetch_open_weight_models(timeout=timeout)
+            if limit is not None:
+                entries = entries[:limit]
+        elif from_ollama:
+            from .sources import ollama_library
 
-                specs = ollama_library.fetch_pullable_models(timeout=timeout, limit=limit)
-                entries = _catalog.normalize_ollama_specs(specs)
-            else:
-                from .sources import apxml
+            specs = ollama_library.fetch_pullable_models(timeout=timeout, limit=limit)
+            entries = _catalog.normalize_ollama_specs(specs)
+        else:
+            from .sources import apxml
 
-                specs = apxml.fetch_open_weight_models(timeout=timeout, limit=limit)
-                entries = _catalog.normalize_apxml_specs(specs)
-        except Exception as exc:  # network / parse failures should not traceback
-            logger.error(f"catalog update failed:\n\t{exc}")
-            click.echo(f"catalog update failed: {exc}", err=True)
-            sys.exit(1)
+            specs = apxml.fetch_open_weight_models(timeout=timeout, limit=limit)
+            entries = _catalog.normalize_apxml_specs(specs)
 
     if not entries:
-        click.echo(f"No usable models returned from {source_name}; cache unchanged.", err=True)
-        sys.exit(1)
+        raise RuntimeError(f"No usable models returned from {source_name}; cache unchanged.")
 
     if arena:
         click.echo("Fetching conversational ratings from LM Arena mirrors…", err=True)
@@ -1446,8 +1503,7 @@ def hardware_update() -> None:
     """
     entry = _hardware.detect_local_entry()
     if entry is None:
-        click.echo("Could not detect usable memory; hardware cache unchanged.", err=True)
-        sys.exit(1)
+        raise RuntimeError("Could not detect usable memory; hardware cache unchanged.")
 
     path = _hardware.write_cache([entry])
     click.echo(
@@ -1537,17 +1593,18 @@ def pull_cmd(keep_failed: bool, vllm: bool, application: str | None, min_tps: fl
         if vllm:
             # Print the vLLM serve command for the user to run manually
             click.echo(f"vllm serve {hf_id or tag} --port 8000")
-            sys.exit(0)
+            return
 
-        click.echo(f"Pulling {tag} ...")
+        click.echo(f"Pulling {tag} ...", err=True)
         try:
             ok = _pull.ollama_pull(tag)
-        except FileNotFoundError:
+        except FileNotFoundError as exc:
             # No candidate can ever pull without the ollama binary -- fail
             # the whole command now instead of repeating the same crash for
             # every remaining candidate.
-            click.echo("Error: ollama binary not found. Install from https://ollama.com", err=True)
-            sys.exit(1)
+            raise FileNotFoundError(
+                "ollama binary not found. Install from https://ollama.com"
+            ) from exc
         except subprocess.TimeoutExpired:
             # This candidate stalled (network stall, hung server); treat it
             # like a failed pull and move on, same as ok=False below.
@@ -1569,9 +1626,9 @@ def pull_cmd(keep_failed: bool, vllm: bool, application: str | None, min_tps: fl
         # and started measuring it.
         meter = _throughput.Meter()
         metered_chat = meter.wrap(chat_for_candidate)
-        click.echo(f"Running VLM gate on {tag} ...")
+        click.echo(f"Running VLM gate on {tag} ...", err=True)
         vlm_ok = _validate_vlm.validate(metered_chat)
-        click.echo(f"Running prose gate on {tag} ...")
+        click.echo(f"Running prose gate on {tag} ...", err=True)
         llm_ok = _validate_llm.validate(metered_chat)
 
         if vlm_ok and llm_ok:
@@ -1585,7 +1642,7 @@ def pull_cmd(keep_failed: bool, vllm: bool, application: str | None, min_tps: fl
             click.echo(f"Both gates passed. Config written to {env_path}")
             click.echo(f"Source it: source {env_path}")
             _report_measurement(meter, tag)
-            sys.exit(0)
+            return
         else:
             click.echo(
                 f"{tag} failed: VLM={'pass' if vlm_ok else 'FAIL'}, "
@@ -1596,8 +1653,7 @@ def pull_cmd(keep_failed: bool, vllm: bool, application: str | None, min_tps: fl
                 click.echo(f"Removing {tag} ...", err=True)
                 _pull.ollama_rm(tag)
 
-    click.echo("No candidate passed both gates.", err=True)
-    sys.exit(1)
+    raise RuntimeError("No candidate passed both gates.")
 
 
 @cli.command("storage")
@@ -1662,7 +1718,7 @@ def storage_cmd(backend: str) -> None:
 
 
 @cli.command("providers")
-@click.option("--json", "as_json", is_flag=True, default=False, help="Emit the rows as JSON.")
+@_json_option("Print the rows as one JSON envelope.")
 def providers_cmd(as_json: bool) -> None:
     """Which cloud providers are usable right now, and for the others, why not.
 
@@ -1678,7 +1734,7 @@ def providers_cmd(as_json: bool) -> None:
 
     rows = _cc.provider_status()
     if as_json:
-        click.echo(json.dumps(rows, indent=2))
+        envelope.emit(rows)
         return
 
     click.echo(
@@ -1706,7 +1762,10 @@ def providers_cmd(as_json: bool) -> None:
     usable = sum(1 for r in rows if r["available"])
     click.echo(f"\n{usable} of {len(rows)} provider(s) usable.")
     if usable < len(rows):
-        click.echo("Set a key in settings.yaml, a .env file, the environment, or the OS keychain.")
+        click.echo(
+            "Set a key in settings.yaml, a .env file, the environment, or the OS keychain.",
+            err=True,
+        )
 
 
 @cli.command("doctor")
@@ -1733,7 +1792,9 @@ def doctor_cmd(directory: str, timeout: float) -> None:
     the worst moment to learn a model was never pullable.
 
     Diagnoses only. Re-resolving here would hide the drift this exists to show.
-    Exits non-zero when anything the file names cannot be served right now.
+    A check: exit 0 when everything the file names can be served right now, 1
+    when something cannot (the findings on stderr), 2 when the check itself
+    could not run.
     """
     from . import engine as _engine
 
@@ -1762,6 +1823,9 @@ def validate_cmd() -> None:
     Reads BEST_LLM_TEXT / BEST_LLM_VISION from the environment (sourced from
     env.sh) and validates both gates. Useful after a manual ollama pull or
     after an OS update changes GPU availability.
+
+    A check: exit 0 when both gates pass, 1 when one fails, 2 when the gates
+    could not run (no model configured, the daemon unreachable).
     """
     from . import llm as _llm
     from . import validate_llm as _validate_llm
@@ -1769,13 +1833,9 @@ def validate_cmd() -> None:
 
     text_model = os.environ.get("BEST_LLM_TEXT", os.environ.get("SPREZZATURE_LLM_TEXT", ""))
     if not text_model:
-        click.echo(
-            "BEST_LLM_TEXT is not set. Run `pull` first or source env.sh.",
-            err=True,
-        )
-        sys.exit(1)
+        raise RuntimeError("BEST_LLM_TEXT is not set. Run `pull` first or source env.sh.")
 
-    click.echo(f"Validating {text_model} ...")
+    click.echo(f"Validating {text_model} ...", err=True)
     meter = _throughput.Meter()
     metered_chat = meter.wrap(_llm.chat)
     vlm_ok = _validate_vlm.validate(metered_chat)
@@ -1821,13 +1881,7 @@ def airllm_group() -> None:
         "the whole speed of this backend."
     ),
 )
-@click.option(
-    "--json",
-    "as_json",
-    is_flag=True,
-    default=False,
-    help="Emit the decision as JSON.",
-)
+@_json_option("Print the decision as one JSON envelope.")
 @click.option(
     "--request",
     type=click.Choice(["auto", "always", "never"]),
@@ -1846,18 +1900,14 @@ def airllm_status(measure: bool, as_json: bool, request: str | None) -> None:
     budget = _offload.budget_gb(hw)
 
     if as_json:
-        click.echo(
-            json.dumps(
-                {
-                    "decision": decision,
-                    "compute": compute,
-                    "disk": disk,
-                    "memory_budget_gb": budget,
-                    "install": _offload.INSTALL_HINT,
-                },
-                indent=2,
-                default=str,
-            )
+        envelope.emit(
+            {
+                "decision": decision,
+                "compute": compute,
+                "disk": disk,
+                "memory_budget_gb": budget,
+                "install": _offload.INSTALL_HINT,
+            }
         )
         return
 
@@ -1936,7 +1986,7 @@ def airllm_status(measure: bool, as_json: bool, request: str | None) -> None:
     default=False,
     help="Measure disk read bandwidth rather than assuming the storage class.",
 )
-@click.option("--json", "as_json", is_flag=True, default=False, help="Emit JSON.")
+@_json_option()
 def lightweight_plan(
     kind: str,
     context_k: float,
@@ -1997,7 +2047,7 @@ def lightweight_plan(
             )
 
     if as_json:
-        click.echo(json.dumps(payload, indent=2, default=str))
+        envelope.emit(payload)
     else:
         click.echo()
 
@@ -2021,15 +2071,9 @@ def lightweight_prepare(model: str) -> None:
     and no conversion runs first — which is why this takes the download and
     nothing more.
     """
-    try:
-        _offload.load(model)
-    except ImportError as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(1)
-    except Exception as exc:  # the download surface is wide; stay readable
-        logger.error(f"lightweight prepare failed:\n\t{exc}")
-        click.echo(f"lightweight prepare failed: {exc}", err=True)
-        sys.exit(1)
+    # A missing extra is an ImportError, a failed download an OSError: the
+    # group prints either as one line and exits 1.
+    _offload.load(model)
     click.echo(
         f"Prepared {model}: the checkpoint is in the HuggingFace cache, so the "
         "first call pays only for the layers it reads."
@@ -2087,7 +2131,7 @@ def lightweight_prepare(model: str) -> None:
     help="Backend to compare against. Default: what `resolve` would pick here.",
 )
 @click.option("--measure", is_flag=True, default=False, help="Measure disk read bandwidth.")
-@click.option("--json", "as_json", is_flag=True, default=False, help="Emit JSON.")
+@_json_option()
 def airllm_compare(
     kind: str,
     application: str | None,
@@ -2126,7 +2170,7 @@ def airllm_compare(
     )
 
     if as_json:
-        click.echo(json.dumps(report, indent=2, default=str))
+        envelope.emit(report)
         return
 
     native = report["native"]
@@ -2198,15 +2242,16 @@ def serve_cmd(host: str, port: int) -> None:
     import uvicorn
 
     base = f"http://{host}:{port}/v1"
-    click.echo(f"\n  OpenAI-compatible API : {base}")
-    click.echo(f"  Browser GUI           : http://{host}:{port}/gui")
-    click.echo(f"  OpenAPI schema        : http://{host}:{port}/docs")
-    click.echo(f"  MCP endpoint          : http://{host}:{port}/mcp")
-    click.echo("\n  from openai import OpenAI")
-    click.echo(f'  client = OpenAI(base_url="{base}", api_key="not-needed")')
-    click.echo('  client.chat.completions.create(model="best", messages=[...])\n')
-    click.echo("  Model names: best · best-llm · best-vlm · best-embed · best-image")
-    click.echo("               best:<task>  (e.g. best:write SQL)\n")
+    # A server has no result to print: the banner is journal, so stderr.
+    click.echo(f"\n  OpenAI-compatible API : {base}", err=True)
+    click.echo(f"  Browser GUI           : http://{host}:{port}/gui", err=True)
+    click.echo(f"  OpenAPI schema        : http://{host}:{port}/docs", err=True)
+    click.echo(f"  MCP endpoint          : http://{host}:{port}/mcp", err=True)
+    click.echo("\n  from openai import OpenAI", err=True)
+    click.echo(f'  client = OpenAI(base_url="{base}", api_key="not-needed")', err=True)
+    click.echo('  client.chat.completions.create(model="best", messages=[...])\n', err=True)
+    click.echo("  Model names: best · best-llm · best-vlm · best-embed · best-image", err=True)
+    click.echo("               best:<task>  (e.g. best:write SQL)\n", err=True)
     uvicorn.run("best_engine_ai_helper.api:app", host=host, port=port, log_level="info")
 
 
@@ -2235,7 +2280,7 @@ def imagine_group() -> None:
         "adding detail."
     ),
 )
-@click.option("--json", "as_json", is_flag=True, default=False, help="Emit JSON.")
+@_json_option()
 def imagine_plan(size: str, as_json: bool) -> None:
     """Rank the image models this machine can run, best first."""
     hw = _detect.available_memory()
@@ -2255,7 +2300,7 @@ def imagine_plan(size: str, as_json: bool) -> None:
     chosen = _imagine.pick(plans)
 
     if as_json:
-        click.echo(json.dumps({"budget_gb": budget, "chosen": chosen, "plans": plans}, indent=2))
+        envelope.emit({"budget_gb": budget, "chosen": chosen, "plans": plans})
         return
 
     click.echo(
@@ -2328,9 +2373,10 @@ def imagine_generate(
     if size:
         try:
             width, height = (int(part) for part in size.lower().split("x", 1))
-        except ValueError:
-            click.echo(f"--size must look like 1024x1024, got {size!r}", err=True)
-            sys.exit(1)
+        except ValueError as exc:
+            raise click.BadParameter(
+                f"must look like 1024x1024, got {size!r}", param_hint="'--size'"
+            ) from exc
 
     plan = None
     if not model:
@@ -2344,35 +2390,28 @@ def imagine_generate(
             )
         )
         if plan is None:
-            click.echo(
+            raise RuntimeError(
                 "No image model fits this machine's memory budget; see "
-                "`best-engine-ai-helper imagine plan`.",
-                err=True,
+                "`best-engine-ai-helper imagine plan`."
             )
-            sys.exit(1)
         model, width, height = plan["model"], plan["width"], plan["height"]
         click.echo(
-            f"Using {model} at {width}x{height}, about {plan['seconds_per_image']} s an image."
+            f"Using {model} at {width}x{height}, about {plan['seconds_per_image']} s an image.",
+            err=True,
         )
 
-    try:
-        png = _imagine.generate(
-            prompt,
-            model=str(model),
-            width=width or 1024,
-            height=height or 1024,
-            steps=steps or (plan["steps"] if plan else 28),
-            negative_prompt=negative,
-            seed=seed,
-            offload=bool(plan and plan["offload"]),
-        )
-    except ImportError as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(1)
-    except Exception as exc:  # the pipeline surface is wide; stay readable
-        logger.error(f"image generation failed:\n\t{exc}")
-        click.echo(f"image generation failed: {exc}", err=True)
-        sys.exit(1)
+    # A missing extra is an ImportError, a failed download an OSError: the
+    # group prints either as one line and exits 1.
+    png = _imagine.generate(
+        prompt,
+        model=str(model),
+        width=width or 1024,
+        height=height or 1024,
+        steps=steps or (plan["steps"] if plan else 28),
+        negative_prompt=negative,
+        seed=seed,
+        offload=bool(plan and plan["offload"]),
+    )
 
     from pathlib import Path
 
@@ -2387,7 +2426,7 @@ def gui_cmd(host: str, port: int) -> None:
     """Launch the minimal browser GUI (hardware + task -> best engine)."""
     import uvicorn
 
-    click.echo(f"Serving GUI at http://{host}:{port}/gui")
+    click.echo(f"Serving GUI at http://{host}:{port}/gui", err=True)
     uvicorn.run("best_engine_ai_helper.api:app", host=host, port=port)
 
 
@@ -2402,11 +2441,7 @@ def env_cmd() -> None:
 
     env_path = Path.home() / ".best-engine-ai-helper" / "env.sh"
     if not env_path.exists():
-        click.echo(
-            "env.sh not found. Run `best-engine-ai-helper pull` first.",
-            err=True,
-        )
-        sys.exit(1)
+        raise FileNotFoundError(f"{env_path} not found. Run `best-engine-ai-helper pull` first.")
 
     # Print the env block for the user to inspect or pipe to a shell
     click.echo(env_path.read_text(encoding="utf-8"), nl=False)
@@ -2421,14 +2456,8 @@ def env_cmd() -> None:
 
 
 @cli.command("activity")
-@click.option(
-    "--format",
-    "fmt",
-    type=click.Choice(["table", "json"]),
-    default="table",
-    show_default=True,
-    help="What to print to stdout.",
-)
+@_json_option("Print the summary as one JSON envelope instead of tables.")
+@_retired_format_option("table")
 @click.option(
     "--what-if",
     is_flag=True,
@@ -2447,7 +2476,7 @@ def env_cmd() -> None:
     show_default=True,
     help="With --what-if: how many of the cheapest paid models to print.",
 )
-def activity_cmd(fmt: str, what_if: bool, top: int) -> None:
+def activity_cmd(as_json: bool, what_if: bool, top: int) -> None:
     """Summarize the local activity/cost ledger (calls, cost, by user/model, errors).
 
     Reads ~/.best-engine-ai-helper/usage.db, populated by other commands in
@@ -2464,8 +2493,8 @@ def activity_cmd(fmt: str, what_if: bool, top: int) -> None:
     if what_if:
         summary["what_if"] = ledger.counterfactual()
 
-    if fmt == "json":
-        click.echo(json.dumps(summary, indent=2))
+    if as_json:
+        envelope.emit(summary)
         return
 
     if summary["total_calls"] == 0:
@@ -2530,21 +2559,14 @@ def _console_never_refuses_a_character() -> None:
 def main() -> None:
     """Console entry point (`best-engine-ai-helper`, registered in pyproject.toml).
 
-    Click's own invocation only special-cases `ClickException`/`Abort` (and a
-    broken pipe); a plain library exception (a connection failure, a missing
-    `ollama` binary, ...) would otherwise propagate as a raw Python traceback
-    instead of a clean CLI error. This wraps the whole invocation and
-    translates that last case into a one-line stderr message + exit 1 --
-    click's own control flow (usage errors, `--help`, an explicit
-    `sys.exit(1)` in a subcommand) already raises `SystemExit`, a
-    `BaseException` this does not catch, so it passes through untouched.
+    The error handling lives in the group (see :mod:`envelope`), not here: an
+    anticipated failure (OSError, ValueError, ImportError, RuntimeError) is
+    one ``Error:`` line and exit 1, Ctrl-C exits 130, and any other exception
+    keeps its traceback because it is a bug. This used to catch every
+    Exception and print one line, which hid exactly those bugs.
     """
     _console_never_refuses_a_character()
-    try:
-        cli()
-    except Exception as err:  # noqa: BLE001 — last resort: see docstring
-        click.echo(f"Error: {err}", err=True)
-        sys.exit(1)
+    cli()
 
 
 if __name__ == "__main__":  # pragma: no cover
