@@ -1502,8 +1502,8 @@ def _cache_key_payload(
     Excludes the machine-specific engine descriptor, so two machines calling the
     same model with the same prompt share a cache hit.
     """
-    import hashlib
-
+    # SHA-256, not os-helper's default BLAKE2b: the digest is part of keys
+    # already stored in the on-disk cache, which must keep hitting.
     return {
         "backend": backend,
         "model": model,
@@ -1512,7 +1512,7 @@ def _cache_key_payload(
         "system": system,
         "temperature": temperature,
         "json_schema": json_schema,
-        "images": [hashlib.sha256(i).hexdigest() for i in (images or [])],
+        "images": [osh.hash_bytes(i, algorithm="sha256") for i in (images or [])],
     }
 
 

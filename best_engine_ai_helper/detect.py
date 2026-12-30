@@ -29,11 +29,16 @@ from __future__ import annotations
 import logging
 import mmap
 import os
+import re
 import tempfile
 import time
 from typing import Any
 
 import os_helper as osh
+
+#: A vLLM server's command line: "vllm" and "serve" (or "api_server"), in any
+#: order and any case, as ``vllm serve`` and ``python -m vllm...api_server`` read.
+_VLLM_SERVER = re.compile(r"(?i)^(?=.*vllm)(?=.*(?:serve|api_server))")
 
 logger = logging.getLogger(__name__)
 
@@ -401,15 +406,7 @@ def _running_engines() -> int:
         logger.debug(f"Ollama /api/ps unreachable (probably not running): {exc}")
 
     try:
-        import psutil
-
-        for proc in psutil.process_iter(["cmdline"]):
-            try:
-                cmdline = " ".join(proc.info.get("cmdline") or []).lower()
-            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                continue
-            if "vllm" in cmdline and ("serve" in cmdline or "api_server" in cmdline):
-                count += 1
+        count += len(osh.processes_matching(_VLLM_SERVER))
     except Exception as exc:  # noqa: BLE001 — process enumeration must not break detection
         logger.debug(f"vLLM process scan failed: {exc}")
 

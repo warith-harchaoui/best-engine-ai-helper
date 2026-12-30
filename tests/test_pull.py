@@ -93,9 +93,9 @@ def test_write_env_and_ollama_pull_rm(tmp_path: Path, monkeypatch: pytest.Monkey
     with pytest.raises(FileNotFoundError):
         _pull.ollama_pull("x", out=io.StringIO())
 
-    monkeypatch.setattr(_pull.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0})())
+    monkeypatch.setattr(_pull.osh, "system", lambda *a, **k: {"out": "", "err": "", "code": 0})
     assert _pull.ollama_rm("x") is True
-    monkeypatch.setattr(_pull.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 1})())
+    monkeypatch.setattr(_pull.osh, "system", lambda *a, **k: {"out": "", "err": "", "code": 1})
     assert _pull.ollama_rm("x") is False
 
 
@@ -118,13 +118,13 @@ def test_ollama_rm_enforces_a_timeout_instead_of_hanging_forever(
 ) -> None:
     # ollama_rm used to call subprocess.run with no timeout at all -- a
     # hung daemon or a locked model file would block the pull-and-validate
-    # loop forever. subprocess.run itself raises TimeoutExpired when a
-    # `timeout=` kwarg is honored; simulate that and assert it degrades to
-    # a clean False instead of propagating or hanging.
+    # loop forever. osh.system kills the child and raises TimeoutExpired when
+    # its `timeout=` passes; simulate that and assert it degrades to a clean
+    # False instead of propagating or hanging.
     def _hangs(*a: object, **k: object) -> object:
         raise _pull.subprocess.TimeoutExpired(cmd=["ollama", "rm", "x"], timeout=k.get("timeout"))
 
-    monkeypatch.setattr(_pull.subprocess, "run", _hangs)
+    monkeypatch.setattr(_pull.osh, "system", _hangs)
     assert _pull.ollama_rm("x", timeout=0.05) is False
 
 

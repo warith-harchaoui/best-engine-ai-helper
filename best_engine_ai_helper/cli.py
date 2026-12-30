@@ -54,8 +54,9 @@ from typing import Any, TypeVar
 
 import click
 import os_helper as osh
+from os_helper import envelope
 
-from . import __version__, envelope
+from . import __version__
 from . import catalog as _catalog
 from . import cloud_catalog as _cloud_catalog
 from . import detect as _detect
@@ -200,7 +201,7 @@ def _unknown(exc: KeyError) -> ValueError:
     """An unknown name as a ValueError, with the lookup's own message.
 
     ``str(KeyError("x"))`` is ``"'x'"``, quotes included, and KeyError is not
-    among the anticipated failures of :mod:`envelope`: an unknown profile or
+    among the anticipated failures of :mod:`os_helper.envelope`: an unknown profile or
     family is the user's input, so it becomes one line and exit 1.
     """
     return ValueError(exc.args[0] if exc.args else str(exc))
@@ -2543,29 +2544,19 @@ def activity_cmd(as_json: bool, what_if: bool, top: int) -> None:
             )
 
 
-def _console_never_refuses_a_character() -> None:
-    """Print ``?`` for a character the console cannot encode, instead of crashing.
-
-    Redirected on Windows (``--help > help.txt``, a CI log), stdout takes the
-    legacy code page, cp1252, which has neither ⭐️ nor →: the last line of the
-    help killed the command. ``errors="replace"`` leaves every other character
-    as it is.
-    """
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
-
-
 def main() -> None:
     """Console entry point (`best-engine-ai-helper`, registered in pyproject.toml).
 
-    The error handling lives in the group (see :mod:`envelope`), not here: an
+    The error handling lives in the group (see :mod:`os_helper.envelope`), not here: an
     anticipated failure (OSError, ValueError, ImportError, RuntimeError) is
     one ``Error:`` line and exit 1, Ctrl-C exits 130, and any other exception
     keeps its traceback because it is a bug. This used to catch every
     Exception and print one line, which hid exactly those bugs.
     """
-    _console_never_refuses_a_character()
+    # Redirected on Windows (``--help > help.txt``, a CI log), stdout takes
+    # cp1252, which has neither ⭐️ nor →: the last line of the help killed
+    # the command. A character the console cannot encode now prints as ``?``.
+    osh.console_never_refuses_a_character()
     cli()
 
 

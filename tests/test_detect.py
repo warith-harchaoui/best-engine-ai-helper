@@ -213,7 +213,10 @@ def test_server_load_and_running_engines(monkeypatch: pytest.MonkeyPatch) -> Non
 
     class _FakeProc:
         def __init__(self, cmdline: list[str]) -> None:
-            self.info = {"cmdline": cmdline}
+            self.cmdline = cmdline
+
+        def as_dict(self, attrs: list[str]) -> dict:
+            return {"pid": -1, "cmdline": self.cmdline}
 
     import psutil
 
@@ -221,21 +224,23 @@ def test_server_load_and_running_engines(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(
         psutil,
         "process_iter",
-        lambda fields: iter(
+        lambda *args, **kwargs: iter(
             [
                 _FakeProc(["python", "-m", "vllm.entrypoints.openai.api_server"]),
+                _FakeProc(["VLLM", "Serve", "qwen3"]),
+                _FakeProc(["vllm", "bench"]),
                 _FakeProc(["some-other-process"]),
             ]
         ),
     )
-    # 2 Ollama-loaded models + 1 matching vLLM process.
-    assert detect._running_engines() == 3
+    # 2 Ollama-loaded models + 2 matching vLLM processes, whatever the case.
+    assert detect._running_engines() == 4
 
     def _raise(*args: object, **kwargs: object) -> None:
         raise ConnectionError("no daemon")
 
     monkeypatch.setattr("requests.get", _raise)
-    monkeypatch.setattr(psutil, "process_iter", lambda fields: iter([]))
+    monkeypatch.setattr(psutil, "process_iter", lambda *args, **kwargs: iter([]))
     assert detect._running_engines() == 0
 
 

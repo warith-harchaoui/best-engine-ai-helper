@@ -51,9 +51,10 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
+
+import os_helper as osh
 
 #: Long enough to generate the sample, deliberately not unbounded: a stalled
 #: daemon should fail this script rather than hang it.
@@ -75,7 +76,7 @@ def main(tags: list[str]) -> int:
         print("Give at least two model tags: transfer needs something to transfer to.")
         return 2
 
-    store = Path(tempfile.mkdtemp()) / "measurements.yaml"
+    store = Path(osh.make_temporary_directory(prefix="calibration-")) / "measurements.yaml"
     throughput._STORE_PATH = store  # never touch the user's real store
 
     bandwidth = detect.compute_profile().get("bandwidth_gbs")

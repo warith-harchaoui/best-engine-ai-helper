@@ -19,17 +19,13 @@ dependencies = [
     # Best-effort language ID for recommend.parse_task's task-description
     # quality check: offline, deterministic, no model call.
     "langdetect>=1.0.9",
-    # >=2.3.0 for os_helper.hardware_utils's live-load fields (hardware_info()'s
-    # cpu.percent / available_ram_gb / disk / gpu_utilization_percent, plus the
-    # standalone cpu_percent()/available_ram_gb()/disk_usage_gb()/
-    # gpu_utilization_percent() functions) that detect.server_load() reads —
-    # the `--live` CLI/API flag. detect.py delegates ALL raw hardware probing
-    # to os_helper instead of doing it directly.
-    "os-helper>=2.9.0",
-    # detect.py imports this directly for the running-vLLM-process scan
-    # (server_load()); already a transitive os-helper dep, declared directly
-    # here too since the code imports it by name, not just by luck.
-    "psutil>=5.9",
+    # >=5.1.0 for system(log=False) (pull.ollama_rm); 5.0.0 brought
+    # http_request(), which(), hash_bytes() and processes_matching(), 4.4.0
+    # the shared CLI envelope. detect.py delegates ALL raw
+    # hardware probing to os_helper instead of doing it directly, the
+    # running-vLLM-process scan included, so psutil is os-helper's own
+    # dependency, no longer declared here.
+    "os-helper>=5.1.0",
     "pyyaml>=6.0",
     "requests>=2.31",
     # FastAPI HTTP surface + minimal browser GUI (best_engine_ai_helper.api /

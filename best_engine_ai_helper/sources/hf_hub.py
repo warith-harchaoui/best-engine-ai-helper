@@ -33,7 +33,6 @@ import datetime as _dt
 import json
 import logging
 import random
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -274,7 +273,7 @@ def fetch_mirror(
     url: str = MIRROR_URL, today: _dt.date | None = None
 ) -> list[dict[str, Any]] | None:
     """Download the mirror with ``osh.download_file`` and read it, or None."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with osh.temporary_folder() as tmp:
         path = Path(tmp) / "hf-models.json"
         try:
             osh.download_file(url, str(path), progress=False, check_url=False, retries=2)

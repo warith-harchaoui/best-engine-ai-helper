@@ -47,7 +47,6 @@ import io
 import json
 import logging
 import re
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -333,7 +332,7 @@ def fetch_mirror(
 
     Never raises: a missing, unreadable or stale mirror returns None.
     """
-    with tempfile.TemporaryDirectory() as tmp:
+    with osh.temporary_folder() as tmp:
         path = Path(tmp) / "livebench.json"
         try:
             osh.download_file(url, str(path), progress=False, check_url=False, retries=2)

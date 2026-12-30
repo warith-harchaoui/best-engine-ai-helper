@@ -290,18 +290,14 @@ def ollama_rm(tag: str, *, timeout: int = 60) -> bool:
     """
     logger.info(f"Removing model via ollama:\n\t{tag}")
     try:
-        result = subprocess.run(
-            ["ollama", "rm", tag],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
+        # log=False: the line above already names the model being removed.
+        result = osh.system(["ollama", "rm", tag], check_exitcode=False, timeout=timeout, log=False)
     except subprocess.TimeoutExpired:
         logger.error(f"Removal timed out after {timeout}s (process killed):\n\t{tag}")
         return False
-    ok = result.returncode == 0
+    ok = result["code"] == 0
     if not ok:
-        logger.warning(f"Removal failed (exit {result.returncode}):\n\t{tag}")
+        logger.warning(f"Removal failed (exit {result['code']}):\n\t{tag}")
     return ok
 
 

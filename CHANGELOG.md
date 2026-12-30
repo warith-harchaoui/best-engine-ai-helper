@@ -4,6 +4,11 @@ All notable changes to best-engine-ai-helper are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The command line's JSON envelope, the page renderer and the Windows console fix come from os-helper.** `best_engine_ai_helper.envelope` now re-exports `os_helper.envelope`, so a script that imports it keeps working. The page in each language is byte for byte what it was. os-helper 5.1.0 is the new minimum; psutil stops being a direct dependency, since os-helper now counts the running vLLM servers.
+- **A failure a command wraps names its cause.** When a command turns an exception into a `ClickException` to pick its exit code, the failed envelope reports the original type, `ImportError` for instance.
+
 ## [1.16.0] - 2026-12-28
 
 The command line now keeps the AI Helpers CLI contract (lot 7, decided on 2026-12-28). A script that parses this CLI's JSON reads `data` from now on.

@@ -35,9 +35,8 @@ Warith Harchaoui <warithmetics@deraison.ai>
 from __future__ import annotations
 
 import functools
-import html
 import json
-import re
+from collections.abc import Callable
 from pathlib import Path
 
 import os_helper as osh
@@ -157,20 +156,9 @@ def default_language() -> str:
     return str(_catalog().default_language)
 
 
-# The language toggle is computed, not translated. Both of its parts mean "the
-# other language", which is data rather than copy: a msgid of ``?lang=fr``
-# whose translation is ``?lang=en`` would be nonsense, and `Catalog.problems`
-# would rightly treat it as prose that had drifted.
-#
-#: How each language names itself. Deliberately NOT translated: a French page
-#: offering English says "English version" in English, which is what a reader
-#: scanning for their own language actually looks for.
-_ENDONYMS: dict[str, str] = {"fr": "Version française", "en": "English version"}
-
-#: One ``{{_("…")}}`` site in the template. Non-greedy and newline-free, so a
-#: run of them on one line stays separate and an unterminated one is left
-#: alone rather than swallowing the rest of the page.
-_SOURCE_RE = re.compile(r'\{\{_\("(.*?)"\)\}\}')
+# The language toggle is computed, not translated: os-helper's
+# ``Catalog.render_page`` fills it from ``osh.GUI_ENDONYMS``, how each language
+# names itself, so a French page offering English says "English version".
 
 
 # The document template. Human-facing text is tokenised as {{TOKEN}} (HTML) or
@@ -411,7 +399,7 @@ _GUI_TEMPLATE: str = r"""<!doctype html>
 
   <script type="module">
     // All user-facing strings for this render, injected from the server.
-    const T = {{JS_T}};
+    const T = {{T_JSON}};
 
     const $ = (id) => document.getElementById(id);
     // Everything below builds HTML with template literals and assigns it via
@@ -1000,35 +988,17 @@ def render_gui(lang: str = _DEFAULT_LANG) -> str:
         The complete HTML document for that language.
     """
     cat = _catalog()
-    resolved = cat.resolve(lang)
-    translate = cat.translator_for(resolved).gettext
 
-    # The other language, for the toggle. With two languages this is "the one
-    # that is not current"; with more it is the next one round, which keeps the
-    # link a cycle rather than a dead end.
-    languages = cat.languages
-    other = languages[(languages.index(resolved) + 1) % len(languages)]
+    def _fill_locale(page: str, _translate: Callable[[str], str]) -> str:
+        """Hand the script the locale it resolved to, for its own number formatting.
 
-    def _render_source(match: re.Match[str]) -> str:
-        """Translate one ``{{_("…")}}`` site and escape it for HTML.
-
-        Escaping is not optional: these land in attributes (placeholder, aria,
-        href) as readily as in text nodes, and a French apostrophe — or the
-        curly quotes in the task placeholder — would close the attribute early.
+        The resolved one, not the one asked for, which may have fallen back.
         """
-        return str(html.escape(translate(match.group(1)), quote=True))
+        return page.replace("{{JS_LOCALE}}", json.dumps(cat.resolve(lang)))
 
-    page = _SOURCE_RE.sub(_render_source, _GUI_TEMPLATE)
-    page = page.replace("{{LANG}}", html.escape(resolved, quote=True))
-    page = page.replace("{{LANG_HREF}}", html.escape(f"/gui?lang={other}", quote=True))
-    page = page.replace("{{LANG_ARIA}}", html.escape(_ENDONYMS.get(other, other), quote=True))
-    # Emit the JS strings as a JSON literal so quotes/accents are escaped safely.
-    table = {name: translate(source) for name, source in _JS_NAME_TO_SOURCE.items()}
-    page = page.replace("{{JS_T}}", json.dumps(table, ensure_ascii=False))
-    # The page formats its own numbers, so it needs the locale it resolved to --
-    # not the one that was asked for, which may have fallen back.
-    page = page.replace("{{JS_LOCALE}}", json.dumps(resolved))
-    return page
+    # The shared renderer translates and HTML-escapes every ``{{_("…")}}``
+    # site, fills the language toggle and injects the script's strings as JSON.
+    return str(cat.render_page(_GUI_TEMPLATE, _JS_NAME_TO_SOURCE, lang, extra=_fill_locale))
 
 
 # French render, kept as a module constant for the default page and for callers

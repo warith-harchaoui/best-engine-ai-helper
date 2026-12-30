@@ -36,13 +36,12 @@ Warith Harchaoui <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
-import json
-import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import os_helper as osh
 import yaml
 
 _SEED_PATH = Path(__file__).resolve().parent / "data" / "browser_models.yaml"
@@ -99,8 +98,8 @@ def load_browser_catalog(
 
 def _hub_tree(repo: str) -> list[dict[str, Any]]:
     url = f"{HUB}/api/models/{repo}/tree/main/onnx"
-    with urllib.request.urlopen(url, timeout=30) as resp:
-        tree: list[dict[str, Any]] = json.load(resp)
+    # An error status raises OSError, as urlopen's HTTPError (an OSError) did.
+    tree: list[dict[str, Any]] = osh.http_request(url, timeout=30).raise_for_status().json()
     return tree
 
 

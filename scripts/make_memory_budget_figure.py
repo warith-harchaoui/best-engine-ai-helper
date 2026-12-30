@@ -36,10 +36,10 @@ from __future__ import annotations
 
 import argparse
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
+
+import os_helper as osh
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -306,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    rsvg = shutil.which("rsvg-convert")
+    rsvg = osh.which("rsvg-convert")
     if rsvg is None:
         print("rsvg-convert not found: PNGs will not be refreshed", file=sys.stderr)
 
@@ -326,7 +326,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"wrote {out_svg.relative_to(REPO)}")
         if rsvg is not None:
-            subprocess.run([rsvg, "-z", "2", "-o", str(out_png), str(out_svg)], check=True)
+            osh.system(
+                [rsvg, "-z", "2", "-o", str(out_png), str(out_svg)], expected_output=str(out_png)
+            )
             print(f"wrote {out_png.relative_to(REPO)}")
     return 0
 
