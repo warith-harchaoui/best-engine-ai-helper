@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "best-engine-ai-helper"
 version = "1.17.0"
 description = "Pick and pull the best local LLM/VLM for the current hardware."
 authors = [{name = "Warith HARCHAOUI", email = "warithmetics@deraison.ai"}]
-license = {text = "BSD-3-Clause"}
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
